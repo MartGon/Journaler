@@ -27,6 +27,12 @@ The union has one blind spot: a typo that happens to be a real word in another s
 
 **History.** Saves within 10 minutes of each other share one revision, so each revision is roughly one writing session. The History button lists them with a read-only preview, and any of them can be restored; restoring saves it as a new edit, so nothing is overwritten. Revisions survive deleting a day's text.
 
+**Search.** The server can't search ciphertext, so search runs in the browser (Ctrl/Cmd+K, or the search box in the sidebar). The first search downloads every day's ciphertext into the local cache and decrypts it in memory; later searches only download days that changed. Matching ignores case and accents ("manana" finds "mañana", "ete" finds "été"); every word must appear in the day, and "quoted phrases" must appear as written. Unsent edits are included, and offline it searches the days stored on the device. Opening a result highlights the matches in the entry. The query never leaves the device.
+
+**Export.** The download button in the sidebar exports a day, a year, or everything, decrypted:
+- *Markdown*: a `.zip` with one file per day (`2026/2026-12-14.md`, with the date in YAML front matter) and the images in `images/`, linked relatively, so it opens in any Markdown editor. A single day without images downloads as a plain `.md` file.
+- *PDF*: the selected days are laid out for print, one page per day, and the browser's print dialog opens; choose "Save as PDF".
+
 ## Development
 
 Requires Node 24+ (the server runs TypeScript directly and uses the built-in `node:sqlite`).
@@ -67,7 +73,7 @@ docker run -d -p 8787:8787 -v journaler-data:/data -e TRUST_PROXY=true journaler
 3. ~~Images (encrypted on upload, location metadata stripped)~~
 4. ~~Spell checking in English, French and Spanish at once, with a personal dictionary~~
 5. ~~Offline editing queue and revision history UI~~
-6. Search and export (Markdown / PDF)
+6. ~~Search and export (Markdown / PDF)~~
 7. Installable app (PWA) and deployment polish
 8. Import from Google Docs
 9. Storage cleanup for images no longer used by any entry or revision

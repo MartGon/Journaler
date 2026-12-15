@@ -79,6 +79,8 @@ export const api = {
       throw error;
     }
   },
+  entryIndex: () => request<{ entries: EntrySummary[] }>("GET", "/entries/index").then((r) => r.entries),
+  entryBatch: (dates: string[]) => request<{ entries: EntryPayload[] }>("POST", "/entries/batch", { dates }).then((r) => r.entries),
   saveEntry: (date: string, baseVersion: number, ciphertext: string) =>
     request<{ version: number; updatedAt: number }>("PUT", `/entries/${date}`, { baseVersion, ciphertext }),
   deleteEntry: (date: string, baseVersion: number) => request<{ ok: true }>("DELETE", `/entries/${date}?baseVersion=${baseVersion}`),

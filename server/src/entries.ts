@@ -12,6 +12,7 @@ import type { AppDeps, AppEnv } from "./types.ts";
  */
 
 const MAX_CIPHERTEXT = 4 * 1024 * 1024;
+export const MAX_BATCH = 200;
 /** Saves closer together than this update the latest revision instead of adding one. */
 export const REVISION_WINDOW_MS = 10 * 60 * 1000;
 
@@ -52,6 +53,30 @@ export function entryRoutes({ db }: AppDeps) {
     if (!/^\d{4}$/.test(year)) return c.json({ error: "Expected ?year=YYYY." }, 400);
     const rows = listYear.all(c.get("userId"), `${year}-01-01`, `${year}-12-31`) as Pick<EntryRow, "date" | "version" | "updated_at">[];
     return c.json({ entries: rows.map((r) => ({ date: r.date, version: r.version, updatedAt: r.updated_at })) });
+  });
+
+  // Every day with an entry, all years. Clients compare versions with their local copies.
+  app.get("/index", (c) => {
+    const rows = db.prepare("SELECT date, version, updated_at FROM entries WHERE user_id = ? ORDER BY date").all(c.get("userId")) as Pick<
+      EntryRow,
+      "date" | "version" | "updated_at"
+    >[];
+    return c.json({ entries: rows.map((r) => ({ date: r.date, version: r.version, updatedAt: r.updated_at })) });
+  });
+
+  // Several days at once (for search and export). Days without an entry are left out.
+  app.post("/batch", async (c) => {
+    const input = await body(c);
+    const dates = input.dates;
+    if (!Array.isArray(dates) || dates.length > MAX_BATCH || !dates.every((d) => typeof d === "string" && isValidDate(d))) {
+      return c.json({ error: `Expected { dates } with at most ${MAX_BATCH} valid dates.` }, 400);
+    }
+    const userId = c.get("userId");
+    const entries = (dates as string[]).flatMap((date) => {
+      const row = getEntry.get(userId, date) as EntryRow | undefined;
+      return row ? [toJson(row)] : [];
+    });
+    return c.json({ entries });
   });
 
   app.get("/:date", (c) => {

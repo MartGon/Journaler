@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImageStore } from "../lib/images";
 import type { SpellChecker } from "../lib/spell/checker";
 import { JournalImage, imageFiles, insertImages } from "./JournalImage";
+import { SearchHighlight } from "./SearchHighlight";
 import { SpellCheck, misspellingAt } from "./SpellCheck";
 import { SpellMenu, type SpellMenuTarget } from "./SpellMenu";
 
@@ -42,6 +43,7 @@ export function journalExtensions(imageStore: ImageStore | null, spellChecker: S
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
     Placeholder.configure({ placeholder: "Start writing…" }),
     SpellCheck.configure({ checker: spellChecker }),
+    SearchHighlight,
   ];
 }
 
@@ -53,10 +55,12 @@ interface Props {
   onChange: (markdown: string) => void;
   onEditor: (editor: Editor | null) => void;
   onError: (message: string) => void;
+  /** Search terms to highlight (folded), e.g. after opening a search result. */
+  highlight?: string[];
 }
 
 /** The writing surface. Content is Markdown in and out; the user edits rich text. */
-export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError }: Props) {
+export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight }: Props) {
   // Paste/drop handlers are fixed when the editor is created; route them through a ref.
   const addFiles = useRef<(files: File[], pos?: number) => void>(() => {});
   const [menu, setMenu] = useState<SpellMenuTarget | null>(null);
@@ -110,6 +114,16 @@ export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWo
     if (!editor) return;
     void insertImages(editor, imageStore, files, pos).then((errors) => errors.length && onError(errors.join(" ")));
   };
+
+  const terms = highlight?.join("\n") ?? "";
+  useEffect(() => {
+    if (!editor) return;
+    editor.commands.setSearchTerms(terms ? terms.split("\n") : []);
+    if (!terms) return;
+    // Bring the first match into view once the highlights are drawn.
+    const id = requestAnimationFrame(() => editor.view.dom.querySelector(".search-hit")?.scrollIntoView({ block: "center" }));
+    return () => cancelAnimationFrame(id);
+  }, [editor, terms]);
 
   useEffect(() => {
     onEditor(editor);

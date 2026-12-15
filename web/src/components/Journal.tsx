@@ -1,6 +1,8 @@
 import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, type EntrySummary } from "../lib/api";
+import { Archive } from "../lib/archive";
+import type { ExportEntry } from "../lib/exporter";
 import { addDays, fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
 import { Outbox } from "../lib/outbox";
@@ -11,9 +13,12 @@ import { useEntry, type SaveState } from "../lib/useEntry";
 import { Calendar } from "./Calendar";
 import { ConflictDialog } from "./ConflictDialog";
 import { EntryEditor } from "./EntryEditor";
+import { ExportDialog } from "./ExportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
 import { Outline } from "./Outline";
+import { PrintView } from "./PrintView";
+import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { Toolbar } from "./Toolbar";
 
@@ -29,6 +34,12 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [printing, setPrinting] = useState<ExportEntry[] | null>(null);
+  // The last search, so reopening it picks up where you left off, and the day it opened.
+  const [lastQuery, setLastQuery] = useState("");
+  const [highlight, setHighlight] = useState<{ date: string; terms: string[] } | null>(null);
   // Which days have entries, per loaded year.
   const [years, setYears] = useState<Map<number, Map<string, EntrySummary>>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
@@ -98,6 +109,20 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     };
   }, [outbox]);
   useSyncExternalStore(outbox.subscribe, () => outbox.revision);
+  const archive = useMemo(() => new Archive(session.dataKey, session.user.username, outbox), [session.dataKey, session.user.username, outbox]);
+
+  // Ctrl/Cmd+K (or Ctrl/Cmd+Shift+F) searches from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && ((e.key.toLowerCase() === "k" && !e.shiftKey) || (e.key.toLowerCase() === "f" && e.shiftKey))) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const written = new Set<string>();
   for (const entries of years.values()) for (const day of entries.keys()) written.add(day);
@@ -129,12 +154,20 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             <Icon name="close" />
           </button>
         </div>
+        <button type="button" className="sidebar-search" onClick={() => setSearchOpen(true)}>
+          <Icon name="search" size={16} />
+          <span>Search</span>
+          <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
         <Calendar selected={date} written={written} onSelect={go} onViewYear={loadYear} />
         <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
         <div className="sidebar-foot">
           <button type="button" className="sidebar-user" onClick={() => setSettingsOpen(true)}>
             <Icon name="settings" size={16} />
             <span>{session.user.username}</span>
+          </button>
+          <button type="button" className="icon-button" aria-label="Export" title="Export" onClick={() => setExportOpen(true)}>
+            <Icon name="download" size={16} />
           </button>
         </div>
       </aside>
@@ -156,6 +189,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         onError={setNotice}
         onMenu={() => setDrawerOpen(true)}
         onNavigate={go}
+        highlight={highlight?.date === date ? highlight.terms : undefined}
+        onClearHighlight={() => setHighlight(null)}
       />
       ) : (
         <main className="main" aria-busy="true" />
@@ -169,6 +204,45 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             <Icon name="close" size={16} />
           </button>
         </div>
+      )}
+
+      {searchOpen && (
+        <SearchDialog
+          archive={archive}
+          initialQuery={lastQuery}
+          onOpen={(day, query, terms) => {
+            setLastQuery(query);
+            setHighlight({ date: day, terms });
+            setSearchOpen(false);
+            go(day);
+          }}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
+
+      {exportOpen && (
+        <ExportDialog
+          archive={archive}
+          date={date}
+          dataKey={session.dataKey}
+          onPrint={(entries) => {
+            setExportOpen(false);
+            setPrinting(entries);
+          }}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {printing && (
+        <PrintView
+          entries={printing}
+          imageStore={imageStore}
+          onProgress={setNotice}
+          onDone={(error) => {
+            setPrinting(null);
+            setNotice(error ?? null);
+          }}
+        />
       )}
 
       {settingsOpen && (
@@ -198,9 +272,12 @@ interface EntryViewProps {
   onError: (message: string) => void;
   onMenu: () => void;
   onNavigate: (date: string) => void;
+  highlight?: string[];
+  onClearHighlight: () => void;
 }
 
-function EntryView({ date, dataKey, username, outbox, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate }: EntryViewProps) {
+function EntryView(props: EntryViewProps) {
+  const { date, dataKey, username, outbox, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
   const now = today();
@@ -256,6 +333,17 @@ function EntryView({ date, dataKey, username, outbox, imageStore, spellChecker, 
               <p className="muted small">You're offline. This is the copy saved on this device; edits will sync when you reconnect.</p>
             )}
           </header>
+          {highlight && highlight.length > 0 && (
+            <p className="highlight-bar small">
+              <Icon name="search" size={14} />
+              <span>
+                Highlighting {highlight.map((t) => `“${t}”`).join(", ")}
+              </span>
+              <button type="button" className="link small" onClick={onClearHighlight}>
+                Clear
+              </button>
+            </p>
+          )}
           {load.status === "loading" && <p className="muted page-status">Decrypting…</p>}
           {load.status === "error" && (
             <p className="form-error page-status" role="alert">
@@ -272,6 +360,7 @@ function EntryView({ date, dataKey, username, outbox, imageStore, spellChecker, 
               onChange={change}
               onEditor={onEditor}
               onError={onError}
+              highlight={highlight}
             />
           )}
         </article>

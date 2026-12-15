@@ -364,9 +364,39 @@ h3 {
 }
 
 .sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-top: auto;
   padding-top: 0.75rem;
   border-top: 1px solid var(--line);
+}
+
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.sidebar-search:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.sidebar-search kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
 }
 
 .sidebar-user {
@@ -1105,6 +1135,165 @@ h3 {
 }
 
 /* ---------- Narrow screens: sidebar becomes a drawer ---------- */
+/* ---------- Search ---------- */
+.search {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.search-input {
+  height: 2.8rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search-status {
+  margin: 0;
+}
+
+.search-results {
+  max-height: min(60dvh, 34rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.search-hit-item {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+
+[aria-selected="true"] > .search-hit-item {
+  background: var(--hover);
+}
+
+.search-hit-date {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.search-snippet {
+  color: var(--ink-soft);
+  font-family: var(--font-text);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.search-snippet mark,
+.prose .search-hit {
+  border-radius: 2px;
+  background: rgba(250, 204, 21, 0.4);
+  color: inherit;
+}
+
+.highlight-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  color: var(--ink-soft);
+}
+
+/* ---------- Export ---------- */
+.choice-group {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-group legend {
+  margin-bottom: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.choice-group select {
+  margin-left: 0.25rem;
+  padding: 0.1rem 0.3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* ---------- Printing (PDF export) ---------- */
+.print-root {
+  display: none;
+}
+
+@media print {
+  body > :not(.print-root) {
+    display: none !important;
+  }
+
+  /* Paper is white whatever the screen theme. */
+  .print-root {
+    --ink: #1c1b19;
+    --ink-soft: #55524c;
+    --accent: #0e7490;
+    --line: #d9d6cf;
+    --line-strong: #bdb9b0;
+    display: block;
+    color: var(--ink);
+    background: #fff;
+  }
+
+  .print-day .prose {
+    font-family: var(--font-text);
+    font-size: 11.5pt;
+    line-height: 1.6;
+    overflow-wrap: break-word;
+  }
+
+  .print-day .page-date {
+    font-size: 22pt;
+  }
+
+  .print-day + .print-day {
+    break-before: page;
+  }
+
+  .print-day .page-head {
+    margin-bottom: 1.5rem;
+  }
+
+  .print-day img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 1rem auto;
+    break-inside: avoid;
+  }
+
+  .print-day h1,
+  .print-day h2,
+  .print-day h3,
+  .print-day h4 {
+    break-after: avoid;
+  }
+}
+
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);

@@ -175,6 +175,25 @@ describe("entries", () => {
     assert.equal(old.json.revision.ciphertext, last);
   });
 
+  it("lists every year's days and fetches several at once", async () => {
+    const c1 = b64(64);
+    await t.call("PUT", "/entries/2025-06-01", { baseVersion: 0, ciphertext: c1 });
+    await t.call("PUT", "/entries/2026-12-14", { baseVersion: 0, ciphertext: b64(64) });
+    await t.call("PUT", "/entries/2026-12-14", { baseVersion: 1, ciphertext: b64(64) });
+
+    const index = await t.call("GET", "/entries/index");
+    assert.deepEqual(index.json.entries.map((e: any) => [e.date, e.version]), [["2025-06-01", 1], ["2026-12-14", 2]]);
+
+    const batch = await t.call("POST", "/entries/batch", { dates: ["2025-06-01", "2026-01-01", "2026-12-14"] });
+    assert.deepEqual(batch.json.entries.map((e: any) => e.date), ["2025-06-01", "2026-12-14"]);
+    assert.equal(batch.json.entries[0].ciphertext, c1);
+
+    assert.equal((await t.call("POST", "/entries/batch", { dates: ["2026-02-30"] })).status, 400);
+    assert.equal((await t.call("POST", "/entries/batch", { dates: Array(201).fill("2026-01-01") })).status, 400);
+    t.clearCookie();
+    assert.equal((await t.call("GET", "/entries/index")).status, 401);
+  });
+
   it("validates dates and payloads", async () => {
     assert.equal((await t.call("PUT", "/entries/2026-02-30", { baseVersion: 0, ciphertext: b64(64) })).status, 400);
     assert.equal((await t.call("PUT", "/entries/2026-02-28", { baseVersion: 0, ciphertext: "not base64!" })).status, 400);
