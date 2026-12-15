@@ -55,6 +55,31 @@ export function entryRoutes({ db }: AppDeps) {
     return c.json({ entries: rows.map((r) => ({ date: r.date, version: r.version, updatedAt: r.updated_at })) });
   });
 
+  // Every revision of every day (no content), to find images still used by history.
+  app.get("/revisions", (c) => {
+    const rows = db.prepare("SELECT id, date, updated_at FROM revisions WHERE user_id = ? ORDER BY id").all(c.get("userId")) as {
+      id: number;
+      date: string;
+      updated_at: number;
+    }[];
+    return c.json({ revisions: rows.map((r) => ({ id: r.id, date: r.date, updatedAt: r.updated_at })) });
+  });
+
+  app.post("/revisions/batch", async (c) => {
+    const input = await body(c);
+    const ids = input.ids;
+    if (!Array.isArray(ids) || ids.length > MAX_BATCH || !ids.every((id) => Number.isInteger(id))) {
+      return c.json({ error: `Expected { ids } with at most ${MAX_BATCH} revision ids.` }, 400);
+    }
+    const get = db.prepare("SELECT id, date, ciphertext FROM revisions WHERE user_id = ? AND id = ?");
+    const userId = c.get("userId");
+    const revisions = (ids as number[]).flatMap((id) => {
+      const row = get.get(userId, id) as { id: number; date: string; ciphertext: Uint8Array } | undefined;
+      return row ? [{ id: row.id, date: row.date, ciphertext: Buffer.from(row.ciphertext).toString("base64") }] : [];
+    });
+    return c.json({ revisions });
+  });
+
   // Every day with an entry, all years. Clients compare versions with their local copies.
   app.get("/index", (c) => {
     const rows = db.prepare("SELECT date, version, updated_at FROM entries WHERE user_id = ? ORDER BY date").all(c.get("userId")) as Pick<

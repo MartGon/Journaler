@@ -78,6 +78,7 @@ export function createApp(deps: AppDeps) {
   api.use("/entries", auth.requireUser);
   api.route("/entries", entryRoutes(deps));
   api.use("/images/*", auth.requireUser);
+  api.use("/images", auth.requireUser);
   api.route("/images", imageRoutes(deps));
   api.use("/data/*", auth.requireUser);
   api.route("/data", userDataRoutes(deps));

@@ -53,6 +53,12 @@ export interface EntryPayload extends EntrySummary {
   ciphertext: string;
 }
 
+export interface StoredImage {
+  id: string;
+  size: number;
+  createdAt: number;
+}
+
 type PasswordUpdate = { kdf: KdfParams; authKey: string; wrappedKey: string };
 
 export const api = {
@@ -89,6 +95,12 @@ export const api = {
     await send("PUT", `/images/${id}`, bytes, "application/octet-stream");
   },
   fetchImage: async (id: string) => new Uint8Array(await (await send("GET", `/images/${id}`)).arrayBuffer()),
+
+  listImages: () => request<{ images: StoredImage[] }>("GET", "/images").then((r) => r.images),
+  deleteImages: (ids: string[]) => request<{ deleted: number; bytes: number; tooRecent: number }>("POST", "/images/delete", { ids }),
+  allRevisions: () => request<{ revisions: { id: number; date: string; updatedAt: number }[] }>("GET", "/entries/revisions").then((r) => r.revisions),
+  revisionBatch: (ids: number[]) =>
+    request<{ revisions: { id: number; date: string; ciphertext: string }[] }>("POST", "/entries/revisions/batch", { ids }).then((r) => r.revisions),
 
   listRevisions: (date: string) =>
     request<{ revisions: { id: number; version: number; createdAt: number; updatedAt: number }[] }>("GET", `/entries/${date}/revisions`).then((r) => r.revisions),

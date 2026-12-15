@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { createApp } from "../src/app.ts";
+import { MIN_DELETE_AGE_MS, sweepImageFiles } from "../src/images.ts";
 import { backup } from "../src/backup.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDb } from "../src/db.ts";
@@ -35,7 +36,7 @@ function setup(env: Record<string, string> = {}) {
       body,
     });
   }
-  return { db, call, raw, clearCookie: () => (cookie = "") };
+  return { db, dataDir, call, raw, clearCookie: () => (cookie = "") };
 }
 
 const account = () => ({
@@ -196,6 +197,17 @@ describe("entries", () => {
     assert.equal((await t.call("GET", "/entries/index")).status, 401);
   });
 
+  it("lists all revisions and fetches several at once", async () => {
+    const c1 = b64(64);
+    await t.call("PUT", "/entries/2026-01-01", { baseVersion: 0, ciphertext: c1 });
+    await t.call("PUT", "/entries/2026-01-02", { baseVersion: 0, ciphertext: b64(64) });
+    const list = await t.call("GET", "/entries/revisions");
+    assert.deepEqual(list.json.revisions.map((r: any) => r.date), ["2026-01-01", "2026-01-02"]);
+    const batch = await t.call("POST", "/entries/revisions/batch", { ids: [list.json.revisions[0].id, 999] });
+    assert.deepEqual(batch.json.revisions.map((r: any) => [r.date, r.ciphertext]), [["2026-01-01", c1]]);
+    assert.equal((await t.call("POST", "/entries/revisions/batch", { ids: ["x"] })).status, 400);
+  });
+
   it("validates dates and payloads", async () => {
     assert.equal((await t.call("PUT", "/entries/2026-02-30", { baseVersion: 0, ciphertext: b64(64) })).status, 400);
     assert.equal((await t.call("PUT", "/entries/2026-02-28", { baseVersion: 0, ciphertext: "not base64!" })).status, 400);
@@ -229,6 +241,43 @@ describe("images", () => {
     assert.equal((await t.raw("GET", `/images/${randomUUID()}`)).status, 404);
     t.clearCookie();
     assert.equal((await t.raw("GET", `/images/${randomUUID()}`)).status, 401);
+  });
+
+  it("lists images and deletes only named, old ones", async () => {
+    const [old1, old2, fresh] = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of [old1, old2, fresh]) await t.raw("PUT", `/images/${id}`, new Uint8Array(randomBytes(100)));
+    t.db.prepare("UPDATE images SET created_at = created_at - ? WHERE id IN (?, ?)").run(MIN_DELETE_AGE_MS + 1000, old1, old2);
+
+    const list = await t.call("GET", "/images");
+    assert.deepEqual(list.json.images.map((i: any) => i.size), [100, 100, 100]);
+
+    const del = await t.call("POST", "/images/delete", { ids: [old1, fresh, randomUUID()] });
+    assert.deepEqual(del.json, { deleted: 1, bytes: 100, tooRecent: 1 });
+    assert.equal((await t.raw("GET", `/images/${old1}`)).status, 404);
+    assert.equal((await t.raw("GET", `/images/${old2}`)).status, 200);
+    assert.equal((await t.raw("GET", `/images/${fresh}`)).status, 200);
+    assert.equal(readdirSync(path.join(t.dataDir, "images", "1")).length, 2);
+
+    assert.equal((await t.call("POST", "/images/delete", { ids: ["nope"] })).status, 400);
+    t.clearCookie();
+    assert.equal((await t.call("GET", "/images")).status, 401);
+    assert.equal((await t.call("POST", "/images/delete", { ids: [old2] })).status, 401);
+  });
+
+  it("sweeps leftover files at startup", async () => {
+    const kept = randomUUID();
+    await t.raw("PUT", `/images/${kept}`, new Uint8Array(randomBytes(100)));
+    const dir = path.join(t.dataDir, "images", "1");
+    writeFileSync(path.join(dir, `${randomUUID()}.abc.tmp`), "partial");
+    writeFileSync(path.join(dir, randomUUID()), "orphan");
+    const recent = randomUUID();
+    writeFileSync(path.join(dir, recent), "uploading right now");
+    const hourAgo = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+    for (const name of readdirSync(dir)) if (name !== recent) utimesSync(path.join(dir, name), hourAgo, hourAgo);
+
+    const config = loadConfig({ NODE_ENV: "test", DATA_DIR: t.dataDir });
+    assert.equal(sweepImageFiles({ db: t.db, config }), 2);
+    assert.deepEqual(readdirSync(dir).sort(), [kept, recent].sort());
   });
 
   it("keeps other content types out", async () => {

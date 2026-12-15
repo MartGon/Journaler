@@ -163,6 +163,17 @@ h3 {
   color: var(--danger);
 }
 
+.button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.dialog-actions.start {
+  justify-content: flex-start;
+  margin-top: 0.5rem;
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;

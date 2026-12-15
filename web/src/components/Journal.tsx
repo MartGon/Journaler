@@ -298,6 +298,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           onPasswordChanged={onKeyChanged}
           spelling={spelling.settings}
           onSpellingChange={spelling.update}
+          dataKey={session.dataKey}
+          archive={archive}
           onSignOut={() => void signOut()}
         />
       )}

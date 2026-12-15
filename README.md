@@ -15,7 +15,7 @@ server/  Node + Hono + SQLite. Stores ciphertext; never sees your password or yo
 
 What the server can see: your username, which dates have entries, when they were saved, and the number and size of your images. Entry text and image contents (even their format) are opaque to it.
 
-**Images.** Inserted from the toolbar, pasted, or dropped into an entry. The browser resizes them (longest edge 2400 px), re-encodes them as WebP (JPEG where WebP isn't available) — which drops EXIF metadata such as GPS location — encrypts them, and uploads them to `DATA_DIR/images/`. Entries reference them as `![](journal-image:<id>?w=…&h=…)`. Animated GIFs become still images. Images removed from an entry stay on the server for now (revisions may still reference them); a cleanup tool will come later.
+**Images.** Inserted from the toolbar, pasted, or dropped into an entry. The browser resizes them (longest edge 2400 px), re-encodes them as WebP (JPEG where WebP isn't available) — which drops EXIF metadata such as GPS location — encrypts them, and uploads them to `DATA_DIR/images/`. Entries reference them as `![](journal-image:<id>?w=…&h=…)`. Animated GIFs become still images. Images removed from an entry stay on the server while any past version still shows them. *Settings → Storage → Find unused images* removes the rest: since the server can't read entries, the browser decrypts every day, every past version and any unsent drafts, collects every image they mention, and asks the server to delete the others by id. Images uploaded in the last week are always kept (another device may have unsent changes using them), and the server itself refuses to delete anything less than a day old. At startup the server also removes leftover files from interrupted uploads.
 
 **Spelling.** Hunspell (compiled to WebAssembly) runs in a Web Worker with English (US and UK), French and Spanish dictionaries loaded together: a word is accepted if any selected language knows it, so mixed-language entries check cleanly. Suggestions put accent fixes first ("manana" → "mañana", "ecole" → "école"), then every language's suggestions ranked together. Right-click an underlined word (or tap it on a phone) to fix it, add it to your personal dictionary, or ignore it. The language choice and personal dictionary are stored encrypted and sync across devices; Settings has the switches. With spell checking off, the browser's own checker is used instead.
 
@@ -106,4 +106,4 @@ It copies the database with SQLite's online backup and the `images/` folder. Cop
 6. ~~Search and export (Markdown / PDF)~~
 7. ~~Installable app (PWA) and deployment polish~~
 8. ~~Import from Google Docs~~
-9. Storage cleanup for images no longer used by any entry or revision
+9. ~~Storage cleanup for images no longer used by any entry or revision~~

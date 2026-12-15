@@ -3,10 +3,14 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
+import { sweepImageFiles } from "./images.ts";
 
 const config = loadConfig();
 const db = openDb(path.join(config.dataDir, "journal.db"));
 const app = createApp({ db, config });
+
+const swept = sweepImageFiles({ db, config });
+if (swept > 0) console.log(`Removed ${swept} leftover image files.`);
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`Journaler listening on http://${info.address}:${info.port}`);
