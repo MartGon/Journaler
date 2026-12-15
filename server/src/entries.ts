@@ -1,0 +1,148 @@
+import { Hono } from "hono";
+import { transaction } from "./db.ts";
+import { body } from "./http.ts";
+import { decodeBase64 } from "./security.ts";
+import type { AppDeps, AppEnv } from "./types.ts";
+
+/*
+ * Journal entries: one encrypted document per day. The server sees dates, versions
+ * and timestamps only. Saves use optimistic concurrency: the client sends the version
+ * it edited, and a stale version gets 409 with the current one so the client can
+ * ask the user which to keep.
+ */
+
+const MAX_CIPHERTEXT = 4 * 1024 * 1024;
+/** Saves closer together than this update the latest revision instead of adding one. */
+export const REVISION_WINDOW_MS = 10 * 60 * 1000;
+
+interface EntryRow {
+  date: string;
+  version: number;
+  ciphertext: Uint8Array;
+  created_at: number;
+  updated_at: number;
+}
+
+export function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+const toJson = (row: EntryRow) => ({
+  date: row.date,
+  version: row.version,
+  ciphertext: Buffer.from(row.ciphertext).toString("base64"),
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+export function entryRoutes({ db }: AppDeps) {
+  const app = new Hono<AppEnv>();
+
+  const listYear = db.prepare(
+    "SELECT date, version, updated_at FROM entries WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date",
+  );
+  const getEntry = db.prepare("SELECT * FROM entries WHERE user_id = ? AND date = ?");
+  const latestRevision = db.prepare("SELECT id, created_at FROM revisions WHERE user_id = ? AND date = ? ORDER BY id DESC LIMIT 1");
+
+  app.get("/", (c) => {
+    const year = c.req.query("year") ?? "";
+    if (!/^\d{4}$/.test(year)) return c.json({ error: "Expected ?year=YYYY." }, 400);
+    const rows = listYear.all(c.get("userId"), `${year}-01-01`, `${year}-12-31`) as Pick<EntryRow, "date" | "version" | "updated_at">[];
+    return c.json({ entries: rows.map((r) => ({ date: r.date, version: r.version, updatedAt: r.updated_at })) });
+  });
+
+  app.get("/:date", (c) => {
+    const date = c.req.param("date");
+    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    const row = getEntry.get(c.get("userId"), date) as EntryRow | undefined;
+    return row ? c.json({ entry: toJson(row) }) : c.json({ error: "No entry for this day." }, 404);
+  });
+
+  app.put("/:date", async (c) => {
+    const date = c.req.param("date");
+    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    const input = await body(c);
+    const baseVersion = input.baseVersion;
+    const ciphertext = decodeBase64(input.ciphertext, { min: 28, max: MAX_CIPHERTEXT });
+    if (!Number.isInteger(baseVersion) || (baseVersion as number) < 0 || !ciphertext) {
+      return c.json({ error: "Expected { baseVersion, ciphertext }." }, 400);
+    }
+    const userId = c.get("userId");
+
+    const result = transaction(db, () => {
+      const current = getEntry.get(userId, date) as EntryRow | undefined;
+      const currentVersion = current?.version ?? 0;
+      if (currentVersion !== baseVersion) return { conflict: current ?? null };
+
+      const now = Date.now();
+      const version = currentVersion + 1;
+      if (current) {
+        db.prepare("UPDATE entries SET version = ?, ciphertext = ?, updated_at = ? WHERE user_id = ? AND date = ?").run(
+          version, ciphertext, now, userId, date,
+        );
+      } else {
+        db.prepare("INSERT INTO entries (user_id, date, version, ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+          userId, date, version, ciphertext, now, now,
+        );
+      }
+
+      const latest = latestRevision.get(userId, date) as { id: number; created_at: number } | undefined;
+      if (current && latest && now - latest.created_at < REVISION_WINDOW_MS) {
+        db.prepare("UPDATE revisions SET version = ?, ciphertext = ?, updated_at = ? WHERE id = ?").run(version, ciphertext, now, latest.id);
+      } else {
+        db.prepare("INSERT INTO revisions (user_id, date, version, ciphertext, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+          userId, date, version, ciphertext, now, now,
+        );
+      }
+      return { saved: { version, updatedAt: now } };
+    });
+
+    if ("conflict" in result) {
+      return c.json({ error: "This entry was changed on another device.", current: result.conflict ? toJson(result.conflict) : null }, 409);
+    }
+    return c.json(result.saved);
+  });
+
+  app.delete("/:date", (c) => {
+    const date = c.req.param("date");
+    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    const baseVersion = Number(c.req.query("baseVersion"));
+    if (!Number.isInteger(baseVersion)) return c.json({ error: "Expected ?baseVersion=N." }, 400);
+    const userId = c.get("userId");
+    const conflict = transaction(db, () => {
+      const current = getEntry.get(userId, date) as EntryRow | undefined;
+      if (!current) return null;
+      if (current.version !== baseVersion) return current;
+      // Revisions are kept, so a deleted day can still be restored from history.
+      db.prepare("DELETE FROM entries WHERE user_id = ? AND date = ?").run(userId, date);
+      return null;
+    });
+    if (conflict) return c.json({ error: "This entry was changed on another device.", current: toJson(conflict) }, 409);
+    return c.json({ ok: true });
+  });
+
+  app.get("/:date/revisions", (c) => {
+    const date = c.req.param("date");
+    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    const rows = db
+      .prepare("SELECT id, version, created_at, updated_at FROM revisions WHERE user_id = ? AND date = ? ORDER BY id DESC")
+      .all(c.get("userId"), date) as { id: number; version: number; created_at: number; updated_at: number }[];
+    return c.json({ revisions: rows.map((r) => ({ id: r.id, version: r.version, createdAt: r.created_at, updatedAt: r.updated_at })) });
+  });
+
+  app.get("/:date/revisions/:id", (c) => {
+    const date = c.req.param("date");
+    const id = Number(c.req.param("id"));
+    if (!isValidDate(date) || !Number.isInteger(id)) return c.json({ error: "Invalid revision." }, 400);
+    const row = db
+      .prepare("SELECT id, version, ciphertext, updated_at FROM revisions WHERE user_id = ? AND date = ? AND id = ?")
+      .get(c.get("userId"), date, id) as { id: number; version: number; ciphertext: Uint8Array; updated_at: number } | undefined;
+    if (!row) return c.json({ error: "No such revision." }, 404);
+    return c.json({ revision: { id: row.id, version: row.version, ciphertext: Buffer.from(row.ciphertext).toString("base64"), updatedAt: row.updated_at } });
+  });
+
+  return app;
+}

@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useState } from "react";
+import { AuthScreen } from "./components/AuthScreen";
+import { Journal } from "./components/Journal";
+import { api, setSessionLostHandler, type User } from "./lib/api";
+import { isIsoDate, today } from "./lib/dates";
+import { recallKey } from "./lib/keystore";
+import { logout, type Unlocked } from "./lib/session";
+
+type Phase =
+  | { name: "starting" }
+  | { name: "unreachable"; message: string }
+  | { name: "signedOut"; registrationOpen: boolean }
+  | { name: "locked"; user: User }
+  | { name: "ready"; session: Unlocked };
+
+/** The open day lives in the URL path, e.g. /2026-12-14, so reloads and back/forward work. */
+function dateFromPath(): string | null {
+  const segment = window.location.pathname.slice(1);
+  return isIsoDate(segment) ? segment : null;
+}
+
+function useRouteDate(): [string, (date: string) => void] {
+  const [date, setDate] = useState(() => dateFromPath() ?? today());
+
+  useEffect(() => {
+    if (window.location.pathname !== `/${date}`) window.history.replaceState(null, "", `/${date}`);
+    const onPop = () => setDate(dateFromPath() ?? today());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // Only normalise the URL once, on first load.
+  }, []);
+
+  const navigate = useCallback((next: string) => {
+    if (window.location.pathname !== `/${next}`) window.history.pushState(null, "", `/${next}`);
+    setDate(next);
+  }, []);
+
+  return [date, navigate];
+}
+
+export function App() {
+  const [phase, setPhase] = useState<Phase>({ name: "starting" });
+  const [date, navigate] = useRouteDate();
+
+  const start = useCallback(async () => {
+    try {
+      const status = await api.status();
+      if (!status.user) return setPhase({ name: "signedOut", registrationOpen: status.registrationOpen });
+      const dataKey = await recallKey(status.user.username);
+      setPhase(dataKey ? { name: "ready", session: { user: status.user, dataKey } } : { name: "locked", user: status.user });
+    } catch (error) {
+      setPhase({ name: "unreachable", message: error instanceof Error ? error.message : String(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void start();
+    setSessionLostHandler(() => void start());
+  }, [start]);
+
+  const signOut = useCallback(async () => {
+    await logout();
+    setPhase({ name: "starting" });
+    void start();
+  }, [start]);
+
+  switch (phase.name) {
+    case "starting":
+      return <div className="splash" aria-busy="true" />;
+    case "unreachable":
+      return (
+        <main className="auth">
+          <div className="auth-card">
+            <h1>Can't reach your journal</h1>
+            <p className="muted">{phase.message}</p>
+            <button type="button" className="button primary" onClick={() => void start()}>
+              Try again
+            </button>
+          </div>
+        </main>
+      );
+    case "signedOut":
+    case "locked":
+      return (
+        <AuthScreen
+          key={phase.name}
+          registrationOpen={phase.name === "signedOut" && phase.registrationOpen}
+          lockedUser={phase.name === "locked" ? phase.user : null}
+          onUnlocked={(session) => setPhase({ name: "ready", session })}
+          onSignOut={signOut}
+        />
+      );
+    case "ready":
+      return (
+        <Journal
+          session={phase.session}
+          date={date}
+          onNavigate={navigate}
+          onKeyChanged={(dataKey) => setPhase({ name: "ready", session: { ...phase.session, dataKey } })}
+          onSignOut={signOut}
+        />
+      );
+  }
+}

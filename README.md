@@ -2,4 +2,72 @@
 
 # Journaler
 
-Created in [T3 Code](https://t3.codes).
+A private, end-to-end encrypted journal: one page per day, written in a rich-text editor that stores Markdown, synced through your own server.
+
+## How it fits together
+
+```
+web/     React + Vite + TipTap. All encryption happens here.
+server/  Node + Hono + SQLite. Stores ciphertext; never sees your password or your text.
+```
+
+**Encryption.** Your password is stretched with Argon2id in the browser and split into two keys: an *auth key* that is sent to the server to sign in, and a *wrapping key* that never leaves the browser. A random AES-256 *data key* encrypts every entry; the server stores it only wrapped by your password and, separately, by your recovery key. See [`web/src/lib/crypto.ts`](web/src/lib/crypto.ts).
+
+What the server can see: your username, which dates have entries, when they were saved, and the number and size of your images. Entry text and image contents (even their format) are opaque to it.
+
+**Images.** Inserted from the toolbar, pasted, or dropped into an entry. The browser resizes them (longest edge 2400 px), re-encodes them as WebP (JPEG where WebP isn't available) — which drops EXIF metadata such as GPS location — encrypts them, and uploads them to `DATA_DIR/images/`. Entries reference them as `![](journal-image:<id>?w=…&h=…)`. Animated GIFs become still images. Images removed from an entry stay on the server for now (revisions may still reference them); a cleanup tool will come later.
+
+**Spelling.** Hunspell (compiled to WebAssembly) runs in a Web Worker with English (US and UK), French and Spanish dictionaries loaded together: a word is accepted if any selected language knows it, so mixed-language entries check cleanly. Suggestions put accent fixes first ("manana" → "mañana", "ecole" → "école"), then every language's suggestions ranked together. Right-click an underlined word (or tap it on a phone) to fix it, add it to your personal dictionary, or ignore it. The language choice and personal dictionary are stored encrypted and sync across devices; Settings has the switches. With spell checking off, the browser's own checker is used instead.
+
+The union has one blind spot: a typo that happens to be a real word in another selected language isn't flagged (English dictionaries accept "manana", for example). Unticking languages you don't write in reduces this.
+
+> If you lose both your password **and** your recovery key, your journal cannot be recovered by anyone — including whoever runs the server.
+
+**Sync and offline.** Each day is one document with a version number. Edits go through an *outbox* ([`web/src/lib/outbox.ts`](web/src/lib/outbox.ts)): they're encrypted and stored in the browser's IndexedDB first, then sent to the server, so nothing is lost when the connection drops, when you switch days, or when the page reloads. Unsent edits retry with backoff and as soon as the browser reports it's back online. Each draft records the server version it was based on; if another device saved in between, the server rejects it and the app asks which version to keep. Days you've opened are cached (encrypted) on the device, so they can be read offline too. Signing out removes the local drafts and cache, after warning about anything unsent.
+
+**History.** Saves within 10 minutes of each other share one revision, so each revision is roughly one writing session. The History button lists them with a read-only preview, and any of them can be restored; restoring saves it as a new edit, so nothing is overwritten. Revisions survive deleting a day's text.
+
+## Development
+
+Requires Node 24+ (the server runs TypeScript directly and uses the built-in `node:sqlite`).
+
+```sh
+npm install
+npm run dev        # API on :8787, web app on http://localhost:5173
+npm test           # server API tests + client crypto/end-to-end tests
+npm run typecheck
+```
+
+The first account you create becomes the only one (see `REGISTRATION` below).
+
+## Deployment
+
+Build and run the single container; mount a volume at `/data` and put it behind HTTPS (Caddy, Traefik, or your platform's TLS).
+
+```sh
+docker build -t journaler .
+docker run -d -p 8787:8787 -v journaler-data:/data -e TRUST_PROXY=true journaler
+```
+
+| Variable         | Default                     | Meaning |
+| ---------------- | --------------------------- | ------- |
+| `PORT`           | `8787`                      | Listen port |
+| `DATA_DIR`       | `./data` (`/data` in Docker) | SQLite database and encrypted images |
+| `REGISTRATION`   | `first`                     | `first`: only while no account exists · `open` · `closed` |
+| `SECURE_COOKIES` | `true` in production        | Must stay `true` when served over HTTPS |
+| `TRUST_PROXY`    | `false`                     | Use `X-Forwarded-For` for rate limiting behind a proxy |
+| `SESSION_DAYS`   | `30`                        | Session lifetime (slides while in use) |
+
+**Backups:** copy `DATA_DIR` — the database plus the `images/` folder (for a consistent database copy while running, use `sqlite3 journal.db ".backup backup.db"`). Everything in it is already encrypted.
+
+## Roadmap
+
+1. ~~Project setup, sign-in and encryption~~
+2. ~~Editor, daily pages, calendar and outline~~
+3. ~~Images (encrypted on upload, location metadata stripped)~~
+4. ~~Spell checking in English, French and Spanish at once, with a personal dictionary~~
+5. ~~Offline editing queue and revision history UI~~
+6. Search and export (Markdown / PDF)
+7. Installable app (PWA) and deployment polish
+8. Import from Google Docs
+9. Storage cleanup for images no longer used by any entry or revision

@@ -1,0 +1,125 @@
+import { Markdown } from "@tiptap/markdown";
+import { Placeholder } from "@tiptap/extensions";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ImageStore } from "../lib/images";
+import type { SpellChecker } from "../lib/spell/checker";
+import { JournalImage, imageFiles, insertImages } from "./JournalImage";
+import { SpellCheck, misspellingAt } from "./SpellCheck";
+import { SpellMenu, type SpellMenuTarget } from "./SpellMenu";
+
+export interface Heading {
+  level: number;
+  text: string;
+  /** Document position of the heading node, for jumping to it. */
+  pos: number;
+}
+
+export function readHeadings(editor: Editor): Heading[] {
+  const headings: Heading[] = [];
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name === "heading") {
+      headings.push({ level: node.attrs.level as number, text: node.textContent, pos });
+      return false;
+    }
+    // Headings only live at the top level (or inside blockquotes); skip into nothing else.
+    return node.type.name === "doc" || node.type.name === "blockquote";
+  });
+  return headings;
+}
+
+/** Everything an entry document can contain. Shared with tests, so Markdown round-trips are checked against the real schema. */
+export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null) {
+  return [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3, 4] },
+      // Markdown has no underline; keep formatting to what round-trips.
+      underline: false,
+      link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+    }),
+    JournalImage.configure({ store: imageStore }),
+    Markdown.configure({ indentation: { style: "space", size: 2 } }),
+    Placeholder.configure({ placeholder: "Start writing…" }),
+    SpellCheck.configure({ checker: spellChecker }),
+  ];
+}
+
+interface Props {
+  initialMarkdown: string;
+  imageStore: ImageStore;
+  spellChecker: SpellChecker;
+  onAddWord: (word: string) => void;
+  onChange: (markdown: string) => void;
+  onEditor: (editor: Editor | null) => void;
+  onError: (message: string) => void;
+}
+
+/** The writing surface. Content is Markdown in and out; the user edits rich text. */
+export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError }: Props) {
+  // Paste/drop handlers are fixed when the editor is created; route them through a ref.
+  const addFiles = useRef<(files: File[], pos?: number) => void>(() => {});
+  const [menu, setMenu] = useState<SpellMenuTarget | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const editor = useEditor({
+    extensions: journalExtensions(imageStore, spellChecker),
+    content: initialMarkdown,
+    contentType: "markdown",
+    editorProps: {
+      // The browser's own checker handles one language at a time; use it only when ours is off.
+      attributes: () => ({ class: "prose", spellcheck: spellChecker.enabled ? "false" : "true", "aria-label": "Journal entry" }),
+      handleDOMEvents: {
+        contextmenu: (view, event) => {
+          const pos = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          const misspelling = pos && misspellingAt(view, pos.pos);
+          if (!misspelling) return false;
+          event.preventDefault();
+          setMenu({ ...misspelling, x: event.clientX, y: event.clientY });
+          return true;
+        },
+      },
+      // Touch screens have no right-click: tapping a flagged word opens the menu.
+      handleClick: (view, pos, event) => {
+        if (!window.matchMedia("(pointer: coarse)").matches) return false;
+        const misspelling = misspellingAt(view, pos);
+        if (!misspelling) return false;
+        setMenu({ ...misspelling, x: event.clientX, y: event.clientY + 12 });
+        return false;
+      },
+      handlePaste: (_view, event) => {
+        const files = imageFiles(event.clipboardData?.files);
+        if (files.length === 0) return false;
+        event.preventDefault();
+        addFiles.current(files);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = imageFiles(event.dataTransfer?.files);
+        if (moved || files.length === 0) return false;
+        event.preventDefault();
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        addFiles.current(files, pos);
+        return true;
+      },
+    },
+    onUpdate: ({ editor }) => onChange(editor.getMarkdown()),
+  });
+
+  addFiles.current = (files, pos) => {
+    if (!editor) return;
+    void insertImages(editor, imageStore, files, pos).then((errors) => errors.length && onError(errors.join(" ")));
+  };
+
+  useEffect(() => {
+    onEditor(editor);
+    return () => onEditor(null);
+  }, [editor, onEditor]);
+
+  return (
+    <>
+      <EditorContent editor={editor} className="editor" />
+      {menu && editor && <SpellMenu editor={editor} checker={spellChecker} target={menu} onAddWord={onAddWord} onClose={closeMenu} />}
+    </>
+  );
+}

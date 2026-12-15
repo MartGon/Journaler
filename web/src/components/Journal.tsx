@@ -1,0 +1,321 @@
+import type { Editor } from "@tiptap/react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { api, type EntrySummary } from "../lib/api";
+import { addDays, fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
+import { ImageStore } from "../lib/images";
+import { Outbox } from "../lib/outbox";
+import { SpellChecker } from "../lib/spell/checker";
+import { useSpellingSettings } from "../lib/spell/settings";
+import type { Unlocked } from "../lib/session";
+import { useEntry, type SaveState } from "../lib/useEntry";
+import { Calendar } from "./Calendar";
+import { ConflictDialog } from "./ConflictDialog";
+import { EntryEditor } from "./EntryEditor";
+import { HistoryDialog } from "./HistoryDialog";
+import { Icon } from "./Icon";
+import { Outline } from "./Outline";
+import { SettingsDialog } from "./SettingsDialog";
+import { Toolbar } from "./Toolbar";
+
+interface Props {
+  session: Unlocked;
+  date: string;
+  onNavigate: (date: string) => void;
+  onKeyChanged: (dataKey: CryptoKey) => void;
+  onSignOut: () => void;
+}
+
+export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: Props) {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Which days have entries, per loaded year.
+  const [years, setYears] = useState<Map<number, Map<string, EntrySummary>>>(new Map());
+  const [notice, setNotice] = useState<string | null>(null);
+  const imageStore = useMemo(() => new ImageStore(session.dataKey), [session.dataKey]);
+
+  useEffect(() => () => imageStore.dispose(), [imageStore]);
+
+  const spelling = useSpellingSettings(session.dataKey);
+  const [spellChecker] = useState(() => new SpellChecker());
+  const spellConfig = spelling.settings && JSON.stringify([spelling.settings.enabled, spelling.settings.languages]);
+  useEffect(() => () => spellChecker.dispose(), [spellChecker]);
+  // Languages or on/off changed: restart the checker. Only the word list changed: update it in place.
+  useEffect(() => {
+    if (!spelling.settings) return;
+    spellChecker.configure(spelling.settings.enabled, spelling.settings.languages, spelling.settings.words);
+  }, [spellChecker, spellConfig]);
+  const words = spelling.settings?.words;
+  useEffect(() => {
+    if (words) spellChecker.setPersonal(words);
+  }, [spellChecker, words]);
+  useEffect(() => {
+    const unsubscribe = spellChecker.subscribe(() => spellChecker.error && setNotice(spellChecker.error));
+    return () => void unsubscribe();
+  }, [spellChecker]);
+  const addWord = useCallback((word: string) => spelling.update({ type: "add", word }), [spelling.update]);
+
+  // Don't let the page close while an image is still uploading (or failed to).
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (imageStore.hasPendingUploads()) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [imageStore]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  const loadYear = useCallback((year: number) => {
+    api
+      .listEntries(year)
+      .then(({ entries }) => setYears((prev) => new Map(prev).set(year, new Map(entries.map((e) => [e.date, e])))))
+      .catch(() => {});
+  }, []);
+
+  const onSaved = useCallback((day: string, summary: EntrySummary | null) => {
+    setYears((prev) => {
+      const year = Number(day.slice(0, 4));
+      const entries = new Map(prev.get(year) ?? []);
+      if (summary) entries.set(day, summary);
+      else entries.delete(day);
+      return new Map(prev).set(year, entries);
+    });
+  }, []);
+
+  const outbox = useMemo(() => new Outbox(session.dataKey, session.user.username, onSaved), [session.dataKey, session.user.username, onSaved]);
+  const [outboxReady, setOutboxReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void outbox.init().then(() => live && setOutboxReady(true));
+    return () => {
+      live = false;
+      outbox.dispose();
+    };
+  }, [outbox]);
+  useSyncExternalStore(outbox.subscribe, () => outbox.revision);
+
+  const written = new Set<string>();
+  for (const entries of years.values()) for (const day of entries.keys()) written.add(day);
+  // Unsent edits count too, so the calendar matches what you wrote even offline.
+  for (const { date: day, empty } of outbox.pendingDates()) {
+    if (empty) written.delete(day);
+    else written.add(day);
+  }
+
+  const signOut = async () => {
+    const unsent = outbox.pendingDates().length;
+    if (unsent > 0 && !window.confirm(`${unsent === 1 ? "One day has" : `${unsent} days have`} changes that haven't reached the server yet. Signing out now discards them. Sign out anyway?`)) return;
+    await outbox.clearLocal();
+    onSignOut();
+  };
+
+  const go = (target: string) => {
+    onNavigate(target);
+    setDrawerOpen(false);
+  };
+
+  return (
+    <div className="app" data-drawer={drawerOpen || undefined}>
+      <aside className="sidebar" aria-label="Journal navigation">
+        <div className="sidebar-brand">
+          <img src="/icon.svg" alt="" width={26} height={26} />
+          <span>Journaler</span>
+          <button type="button" className="icon-button drawer-close" aria-label="Close menu" onClick={() => setDrawerOpen(false)}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <Calendar selected={date} written={written} onSelect={go} onViewYear={loadYear} />
+        <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
+        <div className="sidebar-foot">
+          <button type="button" className="sidebar-user" onClick={() => setSettingsOpen(true)}>
+            <Icon name="settings" size={16} />
+            <span>{session.user.username}</span>
+          </button>
+        </div>
+      </aside>
+      <div className="scrim" onClick={() => setDrawerOpen(false)} />
+
+      {/* Keyed by date: each day gets fresh editor state and its own autosave queue. */}
+      {outboxReady ? (
+      <EntryView
+        key={date}
+        date={date}
+        dataKey={session.dataKey}
+        username={session.user.username}
+        outbox={outbox}
+        imageStore={imageStore}
+        spellChecker={spellChecker}
+        onAddWord={addWord}
+        editor={editor}
+        onEditor={setEditor}
+        onError={setNotice}
+        onMenu={() => setDrawerOpen(true)}
+        onNavigate={go}
+      />
+      ) : (
+        <main className="main" aria-busy="true" />
+      )}
+
+      {notice && (
+        <div className="toast" role="alert">
+          <Icon name="alert" size={16} />
+          <span>{notice}</span>
+          <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setNotice(null)}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+
+      {settingsOpen && (
+        <SettingsDialog
+          username={session.user.username}
+          onClose={() => setSettingsOpen(false)}
+          onPasswordChanged={onKeyChanged}
+          spelling={spelling.settings}
+          onSpellingChange={spelling.update}
+          onSignOut={() => void signOut()}
+        />
+      )}
+    </div>
+  );
+}
+
+interface EntryViewProps {
+  date: string;
+  dataKey: CryptoKey;
+  username: string;
+  outbox: Outbox;
+  imageStore: ImageStore;
+  spellChecker: SpellChecker;
+  onAddWord: (word: string) => void;
+  editor: Editor | null;
+  onEditor: (editor: Editor | null) => void;
+  onError: (message: string) => void;
+  onMenu: () => void;
+  onNavigate: (date: string) => void;
+}
+
+function EntryView({ date, dataKey, username, outbox, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate }: EntryViewProps) {
+  const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const now = today();
+  const weekday = fromIsoDate(date).toLocaleDateString(undefined, { weekday: "long" });
+  const full = longDate(date);
+  // Show "14 December 2026" under a "Monday" kicker, whatever order the locale uses.
+  const rest = full.replace(weekday, "").replace(/^[\s,]+|[\s,]+$/g, "");
+
+  // Alt+↑ / Alt+↓ move between days without leaving the keyboard.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        onNavigate(addDays(date, e.key === "ArrowUp" ? -1 : 1));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [date, onNavigate]);
+
+  return (
+    <main className="main">
+      <header className="topbar">
+        <button type="button" className="icon-button menu-button" aria-label="Open calendar and outline" onClick={onMenu}>
+          <Icon name="menu" />
+        </button>
+        <div className="day-nav">
+          <button type="button" className="icon-button" aria-label="Previous day" title="Previous day (Alt+↑)" onClick={() => onNavigate(addDays(date, -1))}>
+            <Icon name="left" />
+          </button>
+          <button type="button" className="icon-button" aria-label="Next day" title="Next day (Alt+↓)" onClick={() => onNavigate(addDays(date, 1))}>
+            <Icon name="right" />
+          </button>
+          <button type="button" className="button small" disabled={date === now} onClick={() => onNavigate(now)}>
+            Today
+          </button>
+        </div>
+        <Toolbar editor={load.status === "ready" ? editor : null} imageStore={imageStore} onError={onError} />
+        <SaveStatus state={saveState} error={saveError} onRetry={() => void retry()} />
+        <button type="button" className="icon-button" aria-label="History" title="History" onClick={() => setHistoryOpen(true)}>
+          <Icon name="history" />
+        </button>
+      </header>
+
+      <div className="scroller">
+        <article className="page">
+          <header className="page-head">
+            <p className="page-weekday">{weekday}</p>
+            <h1 className="page-date">{rest || full}</h1>
+            {date > now && <p className="muted small">This day is in the future.</p>}
+            {load.status === "ready" && load.offlineCopy && (
+              <p className="muted small">You're offline. This is the copy saved on this device; edits will sync when you reconnect.</p>
+            )}
+          </header>
+          {load.status === "loading" && <p className="muted page-status">Decrypting…</p>}
+          {load.status === "error" && (
+            <p className="form-error page-status" role="alert">
+              {load.message}
+            </p>
+          )}
+          {load.status === "ready" && (
+            <EntryEditor
+              key={load.generation}
+              initialMarkdown={load.markdown}
+              imageStore={imageStore}
+              spellChecker={spellChecker}
+              onAddWord={onAddWord}
+              onChange={change}
+              onEditor={onEditor}
+              onError={onError}
+            />
+          )}
+        </article>
+      </div>
+
+      {conflict && <ConflictDialog conflict={conflict} onResolve={(choice) => void resolveConflict(choice)} />}
+      {historyOpen && <HistoryDialog date={date} dataKey={dataKey} imageStore={imageStore} onRestore={restore} onClose={() => setHistoryOpen(false)} />}
+    </main>
+  );
+}
+
+function SaveStatus({ state, error, onRetry }: { state: SaveState; error: string | null; onRetry: () => void }) {
+  const [, tick] = useState(0);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (state === "saved") setSavedAt(Date.now());
+  }, [state]);
+  // Re-render periodically so "saved 2 minutes ago" stays current.
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const label: Record<SaveState, string> = {
+    saved: "Saved",
+    pending: "Editing…",
+    saving: "Saving…",
+    offline: "Offline. Will retry",
+    error: "Couldn't save. Retrying",
+    conflict: "Needs your choice",
+  };
+
+  return (
+    <div className="save-status" data-state={state} role="status" aria-live="polite" title={error ?? (savedAt ? `Saved ${relativeTime(savedAt)}` : undefined)}>
+      {state === "saved" && <Icon name="check" size={14} />}
+      {state === "offline" && <Icon name="cloudOff" size={14} />}
+      {state === "error" && <Icon name="alert" size={14} />}
+      <span>{label[state]}</span>
+      {(state === "offline" || state === "error") && (
+        <button type="button" className="link small" onClick={onRetry}>
+          Retry now
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { beforeEach, describe, it } from "node:test";
+import { createApp } from "../src/app.ts";
+import { loadConfig } from "../src/config.ts";
+import { openDb } from "../src/db.ts";
+
+const b64 = (bytes: number) => randomBytes(bytes).toString("base64");
+const kdf = () => ({ alg: "argon2id", salt: b64(16), memoryKiB: 65536, iterations: 3, parallelism: 1 });
+
+function setup(env: Record<string, string> = {}) {
+  const db = openDb(":memory:");
+  const dataDir = mkdtempSync(path.join(tmpdir(), "journaler-test-"));
+  const app = createApp({ db, config: loadConfig({ NODE_ENV: "test", DATA_DIR: dataDir, ...env }) });
+  let cookie = "";
+  async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const res = await app.request(`/api${path}`, {
+      method,
+      headers: { ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0]!.endsWith("=") ? "" : set.split(";")[0]!;
+    return { status: res.status, json: (await res.json()) as any };
+  }
+  async function raw(method: string, path: string, body?: Uint8Array<ArrayBuffer>) {
+    return app.request(`/api${path}`, {
+      method,
+      headers: { ...(body ? { "content-type": "application/octet-stream" } : {}), ...(cookie ? { cookie } : {}) },
+      body,
+    });
+  }
+  return { db, call, raw, clearCookie: () => (cookie = "") };
+}
+
+const account = () => ({
+  username: "martin",
+  kdf: kdf(),
+  authKey: b64(32),
+  recoveryAuthKey: b64(32),
+  wrappedKey: b64(60),
+  recoveryWrappedKey: b64(60),
+});
+
+describe("auth", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+
+  it("registers the first account, then closes registration", async () => {
+    assert.equal((await t.call("GET", "/auth/status")).json.registrationOpen, true);
+    const acc = account();
+    const reg = await t.call("POST", "/auth/register", acc);
+    assert.equal(reg.status, 201);
+    const status = await t.call("GET", "/auth/status");
+    assert.deepEqual(status.json, { registrationOpen: false, user: { username: "martin" } });
+    t.clearCookie();
+    assert.equal((await t.call("POST", "/auth/register", { ...account(), username: "other" })).status, 403);
+  });
+
+  it("logs in with the auth key and returns the wrapped data key", async () => {
+    const acc = account();
+    await t.call("POST", "/auth/register", acc);
+    await t.call("POST", "/auth/logout");
+    assert.equal((await t.call("GET", "/auth/status")).json.user, null);
+
+    const params = await t.call("POST", "/auth/params", { username: "MARTIN" });
+    assert.deepEqual(params.json.kdf, acc.kdf);
+
+    assert.equal((await t.call("POST", "/auth/login", { username: "martin", authKey: b64(32) })).status, 401);
+    const ok = await t.call("POST", "/auth/login", { username: "martin", authKey: acc.authKey });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.wrappedKey, acc.wrappedKey);
+    assert.equal((await t.call("GET", "/auth/keys")).json.wrappedKey, acc.wrappedKey);
+  });
+
+  it("returns stable fake parameters for unknown users", async () => {
+    const a = await t.call("POST", "/auth/params", { username: "nobody" });
+    const b = await t.call("POST", "/auth/params", { username: "nobody" });
+    assert.equal(a.status, 200);
+    assert.deepEqual(a.json, b.json);
+    assert.equal(Buffer.from(a.json.kdf.salt, "base64").length, 16);
+  });
+
+  it("rate-limits repeated failures", async () => {
+    await t.call("POST", "/auth/register", account());
+    let last = 0;
+    for (let i = 0; i < 11; i++) last = (await t.call("POST", "/auth/login", { username: "martin", authKey: b64(32) })).status;
+    assert.equal(last, 429);
+  });
+
+  it("recovers the account with the recovery key", async () => {
+    const acc = account();
+    await t.call("POST", "/auth/register", acc);
+    t.clearCookie();
+    const start = await t.call("POST", "/auth/recover/start", { username: "martin", recoveryAuthKey: acc.recoveryAuthKey });
+    assert.equal(start.json.recoveryWrappedKey, acc.recoveryWrappedKey);
+    const next = { kdf: kdf(), authKey: b64(32), wrappedKey: b64(60) };
+    const finish = await t.call("POST", "/auth/recover/finish", { username: "martin", recoveryAuthKey: acc.recoveryAuthKey, ...next });
+    assert.equal(finish.status, 200);
+    t.clearCookie();
+    assert.equal((await t.call("POST", "/auth/login", { username: "martin", authKey: acc.authKey })).status, 401);
+    assert.equal((await t.call("POST", "/auth/login", { username: "martin", authKey: next.authKey })).status, 200);
+  });
+
+  it("changes the password and signs out other sessions", async () => {
+    const acc = account();
+    await t.call("POST", "/auth/register", acc);
+    const next = { kdf: kdf(), authKey: b64(32), wrappedKey: b64(60) };
+    assert.equal((await t.call("POST", "/auth/password", { currentAuthKey: b64(32), ...next })).status, 401);
+    assert.equal((await t.call("POST", "/auth/password", { currentAuthKey: acc.authKey, ...next })).status, 200);
+    assert.equal((await t.call("GET", "/auth/keys")).json.wrappedKey, next.wrappedKey);
+  });
+
+  it("refuses cross-site writes", async () => {
+    const res = await t.call("POST", "/auth/register", account(), { "sec-fetch-site": "cross-site" });
+    assert.equal(res.status, 403);
+  });
+});
+
+describe("entries", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await t.call("POST", "/auth/register", account());
+  });
+
+  it("requires a session", async () => {
+    t.clearCookie();
+    assert.equal((await t.call("GET", "/entries?year=2026")).status, 401);
+  });
+
+  it("creates, lists, reads and updates entries with version checks", async () => {
+    const c1 = b64(64);
+    const created = await t.call("PUT", "/entries/2026-12-14", { baseVersion: 0, ciphertext: c1 });
+    assert.equal(created.json.version, 1);
+
+    const list = await t.call("GET", "/entries?year=2026");
+    assert.deepEqual(list.json.entries.map((e: any) => [e.date, e.version]), [["2026-12-14", 1]]);
+    assert.equal((await t.call("GET", "/entries?year=2025")).json.entries.length, 0);
+
+    const read = await t.call("GET", "/entries/2026-12-14");
+    assert.equal(read.json.entry.ciphertext, c1);
+
+    const stale = await t.call("PUT", "/entries/2026-12-14", { baseVersion: 0, ciphertext: b64(64) });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.current.version, 1);
+    assert.equal(stale.json.current.ciphertext, c1);
+
+    const updated = await t.call("PUT", "/entries/2026-12-14", { baseVersion: 1, ciphertext: b64(64) });
+    assert.equal(updated.json.version, 2);
+  });
+
+  it("coalesces quick saves into one revision and keeps revisions after delete", async () => {
+    await t.call("PUT", "/entries/2026-01-01", { baseVersion: 0, ciphertext: b64(64) });
+    await t.call("PUT", "/entries/2026-01-01", { baseVersion: 1, ciphertext: b64(64) });
+    const last = b64(64);
+    await t.call("PUT", "/entries/2026-01-01", { baseVersion: 2, ciphertext: last });
+    let revs = (await t.call("GET", "/entries/2026-01-01/revisions")).json.revisions;
+    assert.equal(revs.length, 1);
+    assert.equal(revs[0].version, 3);
+
+    // Age the revision past the coalescing window: the next save starts a new one.
+    t.db.prepare("UPDATE revisions SET created_at = created_at - 3600000").run();
+    await t.call("PUT", "/entries/2026-01-01", { baseVersion: 3, ciphertext: b64(64) });
+    revs = (await t.call("GET", "/entries/2026-01-01/revisions")).json.revisions;
+    assert.equal(revs.length, 2);
+
+    assert.equal((await t.call("DELETE", "/entries/2026-01-01?baseVersion=3")).status, 409);
+    assert.equal((await t.call("DELETE", "/entries/2026-01-01?baseVersion=4")).status, 200);
+    assert.equal((await t.call("GET", "/entries/2026-01-01")).status, 404);
+    const old = await t.call("GET", `/entries/2026-01-01/revisions/${revs[1].id}`);
+    assert.equal(old.json.revision.ciphertext, last);
+  });
+
+  it("validates dates and payloads", async () => {
+    assert.equal((await t.call("PUT", "/entries/2026-02-30", { baseVersion: 0, ciphertext: b64(64) })).status, 400);
+    assert.equal((await t.call("PUT", "/entries/2026-02-28", { baseVersion: 0, ciphertext: "not base64!" })).status, 400);
+    assert.equal((await t.call("GET", "/entries?year=26")).status, 400);
+  });
+});
+
+describe("images", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await t.call("POST", "/auth/register", account());
+  });
+
+  it("stores and serves encrypted image bytes", async () => {
+    const id = randomUUID();
+    const bytes = new Uint8Array(randomBytes(5000));
+    const put = await t.raw("PUT", `/images/${id}`, bytes);
+    assert.equal(put.status, 201);
+    // Retrying the same upload is harmless.
+    assert.equal((await t.raw("PUT", `/images/${id}`, bytes)).status, 200);
+
+    const get = await t.raw("GET", `/images/${id}`);
+    assert.equal(get.status, 200);
+    assert.match(get.headers.get("cache-control")!, /immutable/);
+    assert.deepEqual(new Uint8Array(await get.arrayBuffer()), bytes);
+  });
+
+  it("requires a session and a valid id", async () => {
+    assert.equal((await t.raw("PUT", "/images/not-a-uuid", new Uint8Array(100))).status, 400);
+    assert.equal((await t.raw("GET", `/images/${randomUUID()}`)).status, 404);
+    t.clearCookie();
+    assert.equal((await t.raw("GET", `/images/${randomUUID()}`)).status, 401);
+  });
+
+  it("keeps other content types out", async () => {
+    const res = await t.call("PUT", `/images/${randomUUID()}`, undefined, { "content-type": "text/plain" });
+    assert.equal(res.status, 415);
+  });
+});
+
+describe("user data", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup();
+    await t.call("POST", "/auth/register", account());
+  });
+
+  it("stores versioned encrypted documents", async () => {
+    assert.equal((await t.call("GET", "/data/spelling")).status, 404);
+    const first = b64(40);
+    assert.equal((await t.call("PUT", "/data/spelling", { baseVersion: 0, ciphertext: first })).json.version, 1);
+    assert.equal((await t.call("GET", "/data/spelling")).json.document.ciphertext, first);
+
+    const stale = await t.call("PUT", "/data/spelling", { baseVersion: 0, ciphertext: b64(40) });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.json.current.ciphertext, first);
+    assert.equal((await t.call("PUT", "/data/spelling", { baseVersion: 1, ciphertext: b64(40) })).json.version, 2);
+    assert.equal((await t.call("GET", "/data/Bad_Name")).status, 400);
+  });
+});
