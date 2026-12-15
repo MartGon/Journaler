@@ -66,6 +66,12 @@ export function createApp(deps: AppDeps) {
     if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
   });
 
+  // For uptime checks and container health checks: the database answers.
+  api.get("/health", (c) => {
+    deps.db.prepare("SELECT 1").get();
+    return c.json({ ok: true });
+  });
+
   const auth = authRoutes(deps);
   api.route("/auth", auth.routes);
   api.use("/entries/*", auth.requireUser);
@@ -87,7 +93,16 @@ export function createApp(deps: AppDeps) {
       await next();
       if (c.res.ok) c.header("Cache-Control", "public, max-age=31536000, immutable");
     });
+    // These name no version in their URL: browsers must revalidate them, or an
+    // installed app would never see an update.
+    app.use("*", async (c, next) => {
+      await next();
+      if (["/", "/sw.js", "/manifest.webmanifest", "/index.html"].includes(c.req.path)) c.header("Cache-Control", "no-cache");
+    });
     app.use("*", serveStatic({ root: path.relative(process.cwd(), webDir) || "." }));
+    // A missing asset (e.g. an old version's chunk) is a 404, never the app shell:
+    // HTML served under an immutable asset URL would be cached for a year.
+    app.all("/assets/*", (c) => c.text("Not found.", 404));
     // Client-side routing: any other GET renders the app shell.
     app.get("*", (c) => {
       c.header("Cache-Control", "no-cache");

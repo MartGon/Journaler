@@ -1,6 +1,7 @@
 import { api, type User } from "./api";
 import { createAccount, parseRecoveryKey, passwordKeys, recoveryKeys, rewrapForPassword, unwrapDataKey, type NewAccount } from "./crypto";
 import { forgetKey, rememberKey } from "./keystore";
+import { clearCachedImages } from "./pwa";
 
 /** An unlocked journal: who is signed in and the key that decrypts their entries. */
 export interface Unlocked {
@@ -68,6 +69,7 @@ export async function changePassword(current: string, next: string): Promise<Cry
 
 export async function logout(): Promise<void> {
   await forgetKey();
+  await clearCachedImages();
   await api.logout().catch(() => {});
 }
 

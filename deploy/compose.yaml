@@ -1,0 +1,39 @@
+# Journaler behind Caddy, which gets and renews the HTTPS certificate automatically.
+#
+#   1. Point a DNS record (e.g. journal.example.com) at the server.
+#   2. Set JOURNALER_DOMAIN below (or in a .env file next to this one).
+#   3. docker compose up -d --build   (from this folder)
+#
+# Data lives in the "journaler-data" volume; see the README for backups.
+
+services:
+  journaler:
+    build: ..
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: "true"
+      # Create your account, then set this to "closed".
+      REGISTRATION: first
+    volumes:
+      - journaler-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      JOURNALER_DOMAIN: ${JOURNALER_DOMAIN:-journal.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - journaler
+
+volumes:
+  journaler-data:
+  caddy-data:
+  caddy-config:

@@ -1,4 +1,4 @@
-import { ApiError, api, conflictCurrent, type EntrySummary } from "./api";
+import { ApiError, api, conflictCurrent, isUnreachable, type EntrySummary } from "./api";
 import { decryptEntry, encryptEntry } from "./crypto";
 import { dbClear, dbDelete, dbGet, dbList, dbPut } from "./localdb";
 
@@ -220,7 +220,7 @@ export class Outbox {
         this.setStatus(date, { state: "conflict", conflict: { mine: mine ?? "", theirs } });
         return;
       }
-      const offline = error instanceof ApiError && error.status === 0;
+      const offline = isUnreachable(error);
       this.setStatus(date, { state: offline ? "offline" : "error", error: error instanceof Error ? error.message : String(error) });
       // Signed out: the session handler takes over; drafts wait for the next sign-in.
       if (error instanceof ApiError && error.status === 401) return;

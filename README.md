@@ -25,6 +25,8 @@ The union has one blind spot: a typo that happens to be a real word in another s
 
 **Sync and offline.** Each day is one document with a version number. Edits go through an *outbox* ([`web/src/lib/outbox.ts`](web/src/lib/outbox.ts)): they're encrypted and stored in the browser's IndexedDB first, then sent to the server, so nothing is lost when the connection drops, when you switch days, or when the page reloads. Unsent edits retry with backoff and as soon as the browser reports it's back online. Each draft records the server version it was based on; if another device saved in between, the server rejects it and the app asks which version to keep. Days you've opened are cached (encrypted) on the device, so they can be read offline too. Signing out removes the local drafts and cache, after warning about anything unsent.
 
+**Install and offline.** Journaler is a Progressive Web App: install it from the browser ("Install app" in Chrome or Edge, "Add to Home Screen" on iPhone) and it opens in its own window. A service worker ([`web/sw/service-worker.js`](web/sw/service-worker.js)) keeps the app itself, including fonts and spelling dictionaries, on the device, so it opens without a connection. On a device where you chose to stay unlocked, it opens straight into your journal offline: days you've opened (or searched) can be read, pictures you've viewed are shown, and new writing waits in the outbox until you're back online. Elsewhere the password is needed, which requires the server.
+
 **History.** Saves within 10 minutes of each other share one revision, so each revision is roughly one writing session. The History button lists them with a read-only preview, and any of them can be restored; restoring saves it as a new edit, so nothing is overwritten. Revisions survive deleting a day's text.
 
 **Search.** The server can't search ciphertext, so search runs in the browser (Ctrl/Cmd+K, or the search box in the sidebar). The first search downloads every day's ciphertext into the local cache and decrypts it in memory; later searches only download days that changed. Matching ignores case and accents ("manana" finds "mañana", "ete" finds "été"); every word must appear in the day, and "quoted phrases" must appear as written. Unsent edits are included, and offline it searches the days stored on the device. Opening a result highlights the matches in the entry. The query never leaves the device.
@@ -48,7 +50,22 @@ The first account you create becomes the only one (see `REGISTRATION` below).
 
 ## Deployment
 
-Build and run the single container; mount a volume at `/data` and put it behind HTTPS (Caddy, Traefik, or your platform's TLS).
+Journaler is one container: the API server, which also serves the web app. It needs a persistent volume at `/data` and HTTPS in front of it (browsers only allow the encryption APIs, the service worker and Secure cookies over HTTPS).
+
+**On a VPS, with Docker Compose and Caddy** (automatic HTTPS certificates), using [`deploy/compose.yaml`](deploy/compose.yaml):
+
+```sh
+# Point a DNS record at the server first.
+cd deploy
+echo "JOURNALER_DOMAIN=journal.example.com" > .env
+docker compose up -d --build
+```
+
+Open the site and create your account, then set `REGISTRATION: closed` in `compose.yaml` and run `docker compose up -d` again.
+
+**On a managed platform** (Fly.io, Railway, Render, …): deploy the `Dockerfile`, attach a persistent volume mounted at `/data`, and set `TRUST_PROXY=true`. The platform provides HTTPS. Run a single instance: SQLite lives on that one volume.
+
+**Plain Docker:**
 
 ```sh
 docker build -t journaler .
@@ -64,7 +81,18 @@ docker run -d -p 8787:8787 -v journaler-data:/data -e TRUST_PROXY=true journaler
 | `TRUST_PROXY`    | `false`                     | Use `X-Forwarded-For` for rate limiting behind a proxy |
 | `SESSION_DAYS`   | `30`                        | Session lifetime (slides while in use) |
 
-**Backups:** copy `DATA_DIR` — the database plus the `images/` folder (for a consistent database copy while running, use `sqlite3 journal.db ".backup backup.db"`). Everything in it is already encrypted.
+`GET /api/health` answers `{"ok":true}` when the server and database are up; the image's `HEALTHCHECK` uses it.
+
+**Backups.** Everything in `DATA_DIR` is already encrypted. For a consistent copy while the server runs:
+
+```sh
+docker compose exec journaler node src/backup.ts /data/backups/2026-12-15   # Compose
+node src/backup.ts /path/to/empty-folder                                    # from server/, without Docker
+```
+
+It copies the database with SQLite's online backup and the `images/` folder. Copy the result off the server (e.g. `docker compose cp journaler:/data/backups ./backups`). To restore, point `DATA_DIR` at a backup folder.
+
+**Updates.** Rebuild and restart the container (`docker compose up -d --build`). Open tabs and installed apps download the new version in the background and offer a "Reload" button.
 
 ## Roadmap
 
@@ -74,6 +102,6 @@ docker run -d -p 8787:8787 -v journaler-data:/data -e TRUST_PROXY=true journaler
 4. ~~Spell checking in English, French and Spanish at once, with a personal dictionary~~
 5. ~~Offline editing queue and revision history UI~~
 6. ~~Search and export (Markdown / PDF)~~
-7. Installable app (PWA) and deployment polish
+7. ~~Installable app (PWA) and deployment polish~~
 8. Import from Google Docs
 9. Storage cleanup for images no longer used by any entry or revision

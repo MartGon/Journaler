@@ -14,10 +14,16 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 });
 
 function shutdown() {
+  console.log("Shutting down…");
   server.close(() => {
     db.close();
     process.exit(0);
   });
+  // Idle keep-alive connections can hold close() open; don't wait forever.
+  setTimeout(() => {
+    db.close();
+    process.exit(0);
+  }, 5000).unref();
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

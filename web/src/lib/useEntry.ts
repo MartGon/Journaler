@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError, api, type EntryPayload } from "./api";
+import { api, isUnreachable, type EntryPayload } from "./api";
 import { decryptEntry } from "./crypto";
 import { cacheEntry, cachedEntry, uncacheEntry, type Outbox, type SaveState } from "./outbox";
 
@@ -77,7 +77,7 @@ export function useEntry(date: string, dataKey: CryptoKey, username: string, out
           void uncacheEntry(username, date);
         }
       } catch (error) {
-        if (!(error instanceof ApiError && error.status === 0)) throw error;
+        if (!isUnreachable(error)) throw error;
         // Offline: fall back to this device's copy.
         const cached = await cachedEntry(username, date);
         if (!cached && !outbox.hasDraft(date)) throw new Error("You're offline and this day hasn't been opened on this device before.");

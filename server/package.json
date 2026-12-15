@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
+    "backup": "node src/backup.ts",
     "test": "node --test test/",
     "typecheck": "tsc --noEmit"
   },

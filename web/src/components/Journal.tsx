@@ -5,6 +5,7 @@ import { Archive } from "../lib/archive";
 import type { ExportEntry } from "../lib/exporter";
 import { addDays, fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
+import { dbList } from "../lib/localdb";
 import { Outbox } from "../lib/outbox";
 import { SpellChecker } from "../lib/spell/checker";
 import { useSpellingSettings } from "../lib/spell/settings";
@@ -81,12 +82,33 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     return () => clearTimeout(id);
   }, [notice]);
 
-  const loadYear = useCallback((year: number) => {
-    api
-      .listEntries(year)
-      .then(({ entries }) => setYears((prev) => new Map(prev).set(year, new Map(entries.map((e) => [e.date, e])))))
-      .catch(() => {});
-  }, []);
+  const loadYear = useCallback(
+    (year: number) => {
+      api
+        .listEntries(year)
+        .then(({ entries }) => setYears((prev) => new Map(prev).set(year, new Map(entries.map((e) => [e.date, e])))))
+        // Offline: mark the days this device has a copy of.
+        .catch(() =>
+          dbList<EntrySummary>("cache", `${session.user.username.toLowerCase()}:${year}-`)
+            .then((cached) => {
+              const days = new Map(cached.map(({ date, version, updatedAt }) => [date, { date, version, updatedAt }]));
+              setYears((prev) => (prev.has(year) ? prev : new Map(prev).set(year, days)));
+            })
+            .catch(() => {}),
+        );
+    },
+    [session.user.username],
+  );
+
+  // Back online (e.g. the app was opened offline): refresh the calendar.
+  const loadedYears = [...years.keys()].join(",");
+  useEffect(() => {
+    const onOnline = () => {
+      for (const year of loadedYears.split(",").filter(Boolean)) loadYear(Number(year));
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [loadYear, loadedYears]);
 
   const onSaved = useCallback((day: string, summary: EntrySummary | null) => {
     setYears((prev) => {

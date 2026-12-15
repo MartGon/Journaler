@@ -1,4 +1,4 @@
-import { api, ApiError, type EntryPayload, type EntrySummary } from "./api";
+import { api, isUnreachable, type EntryPayload, type EntrySummary } from "./api";
 import { decryptEntry } from "./crypto";
 import { dbList } from "./localdb";
 import { cacheEntry, uncacheEntry, type Outbox } from "./outbox";
@@ -53,7 +53,7 @@ export class Archive {
       index = await api.entryIndex();
     } catch (error) {
       // Offline: fall back to what this device has. Anything else is a real error.
-      if (!(error instanceof ApiError && error.status === 0)) throw error;
+      if (!isUnreachable(error)) throw error;
     }
 
     const cached = new Map((await dbList<EntryPayload>("cache", prefix).catch(() => [])).map((e) => [e.date, e]));

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthScreen } from "./components/AuthScreen";
 import { Journal } from "./components/Journal";
-import { api, setSessionLostHandler, type User } from "./lib/api";
+import { useSyncExternalStore } from "react";
+import { api, isUnreachable, setSessionLostHandler, type User } from "./lib/api";
 import { isIsoDate, today } from "./lib/dates";
-import { recallKey } from "./lib/keystore";
+import { recallKey, rememberedAccount } from "./lib/keystore";
+import { applyUpdate, subscribeUpdate, updateAvailable } from "./lib/pwa";
 import { logout, type Unlocked } from "./lib/session";
 
 type Phase =
@@ -39,6 +41,29 @@ function useRouteDate(): [string, (date: string) => void] {
 }
 
 export function App() {
+  return (
+    <>
+      <Screens />
+      <UpdateBanner />
+    </>
+  );
+}
+
+/** Shown when a new version has been downloaded and is waiting for a reload. */
+function UpdateBanner() {
+  const available = useSyncExternalStore(subscribeUpdate, updateAvailable);
+  if (!available) return null;
+  return (
+    <div className="update-banner" role="status">
+      <span>A new version of Journaler is ready.</span>
+      <button type="button" className="button small primary" onClick={applyUpdate}>
+        Reload
+      </button>
+    </div>
+  );
+}
+
+function Screens() {
   const [phase, setPhase] = useState<Phase>({ name: "starting" });
   const [date, navigate] = useRouteDate();
 
@@ -49,6 +74,16 @@ export function App() {
       const dataKey = await recallKey(status.user.username);
       setPhase(dataKey ? { name: "ready", session: { user: status.user, dataKey } } : { name: "locked", user: status.user });
     } catch (error) {
+      if (isUnreachable(error)) {
+        // Offline: a device that stays unlocked can open the journal from its local copy.
+        // The server checks the session again once the connection is back.
+        const account = await rememberedAccount();
+        if (account) return setPhase({ name: "ready", session: { user: { username: account.username }, dataKey: account.key } });
+        return setPhase({
+          name: "unreachable",
+          message: "You're offline. The journal opens without a connection only on devices where you chose to stay unlocked.",
+        });
+      }
       setPhase({ name: "unreachable", message: error instanceof Error ? error.message : String(error) });
     }
   }, []);

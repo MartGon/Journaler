@@ -107,6 +107,14 @@ export const api = {
     request<{ version: number; updatedAt: number }>("PUT", `/data/${name}`, { baseVersion, ciphertext }),
 };
 
+/**
+ * The server couldn't be reached: no connection, or a proxy answering for a server
+ * that's down. The app keeps working from what's stored on the device.
+ */
+export function isUnreachable(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504);
+}
+
 /** The server's copy, sent back with a 409 when a save was based on a stale version. */
 export function conflictCurrent(error: unknown): EntryPayload | null | undefined {
   if (error instanceof ApiError && error.status === 409) return (error.data.current as EntryPayload | null) ?? null;

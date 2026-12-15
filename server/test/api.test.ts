@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { createApp } from "../src/app.ts";
+import { backup } from "../src/backup.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDb } from "../src/db.ts";
+import { DatabaseSync } from "node:sqlite";
 
 const b64 = (bytes: number) => randomBytes(bytes).toString("base64");
 const kdf = () => ({ alg: "argon2id", salt: b64(16), memoryKiB: 65536, iterations: 3, parallelism: 1 });
@@ -253,5 +255,48 @@ describe("user data", () => {
     assert.equal(stale.json.current.ciphertext, first);
     assert.equal((await t.call("PUT", "/data/spelling", { baseVersion: 1, ciphertext: b64(40) })).json.version, 2);
     assert.equal((await t.call("GET", "/data/Bad_Name")).status, 400);
+  });
+});
+
+describe("operations", () => {
+  it("answers health checks without a session", async () => {
+    const t = setup();
+    const res = await t.call("GET", "/health");
+    assert.deepEqual([res.status, res.json], [200, { ok: true }]);
+  });
+
+  it("serves the service worker and manifest so they revalidate", async () => {
+    const webDir = mkdtempSync(path.join(tmpdir(), "journaler-web-"));
+    for (const file of ["index.html", "sw.js", "manifest.webmanifest"]) writeFileSync(path.join(webDir, file), "x");
+    const app = createApp({ db: openDb(":memory:"), config: loadConfig({ NODE_ENV: "test", DATA_DIR: webDir, WEB_DIR: webDir }) });
+    for (const file of ["/", "/sw.js", "/manifest.webmanifest", "/index.html", "/2026-12-14"]) {
+      const res = await app.request(file);
+      assert.equal(res.status, 200, file);
+      assert.equal(res.headers.get("cache-control"), "no-cache", file);
+    }
+    const missing = await app.request("/assets/index-old.js");
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get("cache-control"), null);
+    assert.match((await app.request("/manifest.webmanifest")).headers.get("content-type") ?? "", /manifest\+json/);
+  });
+
+  it("backs up the database and images while open", async () => {
+    const dataDir = mkdtempSync(path.join(tmpdir(), "journaler-data-"));
+    const db = openDb(path.join(dataDir, "journal.db"));
+    const app = createApp({ db, config: loadConfig({ NODE_ENV: "test", DATA_DIR: dataDir }) });
+    const res = await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(account()) });
+    assert.equal(res.status, 201);
+    mkdirSync(path.join(dataDir, "images", "1"), { recursive: true });
+    writeFileSync(path.join(dataDir, "images", "1", randomUUID()), "cipher");
+    writeFileSync(path.join(dataDir, "images", "1", "half.abc.tmp"), "partial");
+
+    const dest = path.join(mkdtempSync(path.join(tmpdir(), "journaler-backup-")), "copy");
+    assert.deepEqual(await backup(dataDir, dest), { images: 1 });
+    const copy = new DatabaseSync(path.join(dest, "journal.db"));
+    assert.deepEqual({ ...(copy.prepare("SELECT username FROM users").get() as object) }, { username: "martin" });
+    copy.close();
+    assert.equal(existsSync(path.join(dest, "images", "1", "half.abc.tmp")), false);
+    await assert.rejects(backup(dataDir, dest), /not empty/);
+    db.close();
   });
 });

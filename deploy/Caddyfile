@@ -1,0 +1,4 @@
+{$JOURNALER_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy journaler:8787
+}
