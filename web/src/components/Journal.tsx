@@ -15,6 +15,7 @@ import { Calendar } from "./Calendar";
 import { ConflictDialog } from "./ConflictDialog";
 import { EntryEditor } from "./EntryEditor";
 import { ExportDialog } from "./ExportDialog";
+import { ImportDialog } from "./ImportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
 import { Outline } from "./Outline";
@@ -37,6 +38,9 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  // Bumped when days change behind the editor's back (an import), to reload the open day.
+  const [reloads, setReloads] = useState(0);
   const [printing, setPrinting] = useState<ExportEntry[] | null>(null);
   // The last search, so reopening it picks up where you left off, and the day it opened.
   const [lastQuery, setLastQuery] = useState("");
@@ -188,6 +192,9 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             <Icon name="settings" size={16} />
             <span>{session.user.username}</span>
           </button>
+          <button type="button" className="icon-button" aria-label="Import from Google Docs" title="Import" onClick={() => setImportOpen(true)}>
+            <Icon name="upload" size={16} />
+          </button>
           <button type="button" className="icon-button" aria-label="Export" title="Export" onClick={() => setExportOpen(true)}>
             <Icon name="download" size={16} />
           </button>
@@ -198,7 +205,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
       {/* Keyed by date: each day gets fresh editor state and its own autosave queue. */}
       {outboxReady ? (
       <EntryView
-        key={date}
+        key={`${date}:${reloads}`}
         date={date}
         dataKey={session.dataKey}
         username={session.user.username}
@@ -252,6 +259,23 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             setPrinting(entries);
           }}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {importOpen && (
+        <ImportDialog
+          archive={archive}
+          outbox={outbox}
+          dataKey={session.dataKey}
+          onImported={(dates) => {
+            if (dates.includes(date)) setReloads((n) => n + 1);
+            for (const year of new Set(dates.map((d) => Number(d.slice(0, 4))))) loadYear(year);
+          }}
+          onOpenDay={(day) => {
+            setImportOpen(false);
+            go(day);
+          }}
+          onClose={() => setImportOpen(false)}
         />
       )}
 

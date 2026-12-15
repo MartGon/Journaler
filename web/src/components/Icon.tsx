@@ -24,6 +24,7 @@ const paths = {
   download: "M12 3v12M7 10l5 5 5-5M5 21h14",
   today: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M11 14h2v2h-2z",
   search: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4.2-4.2",
+  upload: "M12 21V9M7 14l5-5 5 5M5 3h14",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   image: "M4 5h16v14H4zM4 16l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01",
 } as const;

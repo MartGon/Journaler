@@ -23,6 +23,7 @@ describe("search", () => {
   });
 
   it("strips Markdown to readable text", () => {
+    expect(plainText("a &lt;b&gt; &amp;lt;")).toBe("a <b> &lt;");
     expect(plainText("# Title\n\n- **bold** item\n\n![](journal-image:x)\n\n[text](https://x.y) 1. no")).toBe("Title\nbold item\ntext 1. no");
   });
 

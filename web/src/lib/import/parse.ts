@@ -1,0 +1,199 @@
+import { Editor } from "@tiptap/core";
+import { journalExtensions } from "../../components/EntryEditor";
+import { IMAGE_SCHEME } from "../images";
+import { parseDateLine, type DateOrder } from "./dates";
+
+/*
+ * Turns an exported document into journal days, entirely in the browser:
+ *
+ *   1. The file becomes HTML. Word files (Google Docs: File → Download → .docx) go
+ *      through mammoth; Markdown goes through the editor's own parser; plain text
+ *      becomes paragraphs. Embedded images are set aside as blobs, referenced by a
+ *      placeholder `journal-image:<id>` until they're encrypted and uploaded.
+ *   2. The HTML is split wherever a heading or short paragraph is a date.
+ *   3. Each day's HTML is normalised through the editor schema into Markdown, so only
+ *      what the journal supports (headings, emphasis, lists, quotes, links, images)
+ *      survives.
+ */
+
+export interface SourceDocument {
+  html: string;
+  /** Placeholder id -> image bytes. */
+  images: Map<string, Blob>;
+  /** Things that couldn't be brought over, for the preview. */
+  warnings: string[];
+}
+
+export interface SplitOptions {
+  mode: "dates" | "single";
+  /** For mode "single". */
+  date: string;
+  /** Year for dates written without one. */
+  fallbackYear: number;
+  order: DateOrder;
+}
+
+export interface ImportedDay {
+  date: string;
+  markdown: string;
+  words: number;
+  /** Placeholder image ids used by this day. */
+  images: string[];
+}
+
+export interface SplitResult {
+  days: ImportedDay[];
+  /** Words before the first date, which belong to no day. */
+  unassignedWords: number;
+}
+
+export const SUPPORTED = ".docx,.md,.markdown,.txt";
+
+export async function readDocument(file: File): Promise<SourceDocument> {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".docx")) return readDocx(await file.arrayBuffer());
+  if (name.endsWith(".md") || name.endsWith(".markdown")) return readMarkdown(await file.text());
+  if (name.endsWith(".txt")) return readText(await file.text());
+  throw new Error("Choose a Word (.docx), Markdown (.md) or text (.txt) file. In Google Docs: File → Download → Microsoft Word (.docx).");
+}
+
+export async function readDocx(bytes: ArrayBuffer): Promise<SourceDocument> {
+  const mammoth = (await import("mammoth")).default;
+  const images = new Map<string, Blob>();
+  const result = await mammoth.convertToHtml(
+    // The browser build reads `arrayBuffer`, the Node one (tests) `buffer`.
+    { arrayBuffer: bytes, buffer: bytes } as unknown as { arrayBuffer: ArrayBuffer },
+    {
+      styleMap: ["p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh"],
+      convertImage: mammoth.images.imgElement(async (image) => {
+        const id = crypto.randomUUID();
+        images.set(id, new Blob([await image.readAsArrayBuffer()], { type: image.contentType }));
+        return { src: `${IMAGE_SCHEME}${id}` };
+      }),
+    },
+  );
+  const unsupported = result.messages.filter((m) => m.type === "error").length;
+  return { html: result.value, images, warnings: unsupported ? [`${unsupported} parts of the document couldn't be read.`] : [] };
+}
+
+export function readMarkdown(markdown: string): SourceDocument {
+  const images = new Map<string, Blob>();
+  let external = 0;
+  const keep = (dataUri: string) => {
+    const blob = dataUriToBlob(dataUri);
+    if (!blob) return null;
+    const id = crypto.randomUUID();
+    images.set(id, blob);
+    return `${IMAGE_SCHEME}${id}`;
+  };
+
+  // Google Docs' Markdown export puts images in reference definitions at the end:
+  //   ![][image1]   …   [image1]: <data:image/png;base64,…>
+  const references = new Map<string, string>();
+  let text = markdown.replace(/^[ \t]*\[([^\]]+)\]:[ \t]*<?(data:image\/[^>\s]+)>?[ \t]*$/gm, (_all, label: string, uri: string) => {
+    references.set(label.toLowerCase(), uri);
+    return "";
+  });
+  text = text.replace(/!\[([^\]]*)\]\[([^\]]*)\]/g, (all, alt: string, label: string) => {
+    const uri = references.get((label || alt).toLowerCase());
+    const src = uri && keep(uri);
+    return src ? `![](${src})` : all;
+  });
+  text = text.replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (all, _alt: string, url: string) => {
+    if (url.startsWith(IMAGE_SCHEME)) return all;
+    if (url.startsWith("data:image/")) {
+      const src = keep(url);
+      if (src) return `![](${src})`;
+    }
+    external++;
+    return "";
+  });
+
+  const editor = headless();
+  try {
+    editor.commands.setContent(text, { contentType: "markdown" });
+    const warnings = external
+      ? [`${external === 1 ? "1 linked image" : `${external} linked images`} (not embedded in the file) ${external === 1 ? "was" : "were"} left out.`]
+      : [];
+    return { html: editor.getHTML(), images, warnings };
+  } finally {
+    editor.destroy();
+  }
+}
+
+export function readText(text: string): SourceDocument {
+  const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const html = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => `<p>${escape(line)}</p>`)
+    .join("");
+  return { html, images: new Map(), warnings: [] };
+}
+
+function dataUriToBlob(uri: string): Blob | null {
+  const match = uri.match(/^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) return null;
+  try {
+    const binary = atob(match[2]!.replace(/\s/g, ""));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: match[1] });
+  } catch {
+    return null;
+  }
+}
+
+const headless = () => new Editor({ extensions: journalExtensions(null), content: "" });
+
+const BLOCKS = new Set(["H1", "H2", "H3", "H4", "H5", "H6", "P"]);
+const countWords = (text: string) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+const IMAGE_ID = new RegExp(`${IMAGE_SCHEME}([0-9a-f-]{36})`, "g");
+
+export function splitDays(source: SourceDocument, options: SplitOptions): SplitResult {
+  const body = new DOMParser().parseFromString(`<body>${source.html}</body>`, "text/html").body;
+  const chunks = new Map<string, string[]>();
+  const add = (date: string, html: string) => {
+    if (!chunks.has(date)) chunks.set(date, []);
+    chunks.get(date)!.push(html);
+  };
+
+  let current: string | null = options.mode === "single" ? options.date : null;
+  let unassignedWords = 0;
+  for (const element of [...body.children]) {
+    if (options.mode === "dates" && BLOCKS.has(element.tagName)) {
+      const line = parseDateLine(element.textContent ?? "", options);
+      if (line) {
+        current = line.date;
+        if (!chunks.has(current)) chunks.set(current, []);
+        if (line.rest) add(current, `<h2>${escapeHtml(line.rest)}</h2>`);
+        continue;
+      }
+    }
+    if (current) add(current, element.outerHTML);
+    else unassignedWords += countWords(element.textContent ?? "");
+  }
+
+  const editor = headless();
+  try {
+    const days: ImportedDay[] = [];
+    for (const [date, parts] of chunks) {
+      editor.commands.setContent(parts.join(""));
+      const markdown = editor.getMarkdown().trim();
+      if (!markdown) continue;
+      days.push({
+        date,
+        markdown,
+        words: countWords(editor.getText()),
+        images: [...new Set([...markdown.matchAll(IMAGE_ID)].map((m) => m[1]!))],
+      });
+    }
+    days.sort((a, b) => (a.date < b.date ? -1 : 1));
+    return { days, unassignedWords };
+  } finally {
+    editor.destroy();
+  }
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

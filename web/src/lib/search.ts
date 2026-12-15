@@ -43,6 +43,8 @@ export function parseQuery(query: string): string[] {
   return terms.filter((t) => !terms.some((other) => other !== t && other.includes(t)));
 }
 
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " ", amp: "&" };
+
 /** The readable text of an entry: Markdown syntax and image references removed. */
 export function plainText(markdown: string): string {
   return markdown
@@ -52,6 +54,7 @@ export function plainText(markdown: string): string {
     .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, "")
     .replace(/(\*\*|__|\*|_|~~|`+)/g, "")
     .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
+    .replace(/&(lt|gt|quot|#39|nbsp|amp);/g, (_all, name: string) => ENTITIES[name]!)
     .replace(/[ \t]+/g, " ")
     .replace(/^ +| +$/gm, "")
     .replace(/\n{2,}/g, "\n")

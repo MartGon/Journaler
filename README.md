@@ -35,6 +35,8 @@ The union has one blind spot: a typo that happens to be a real word in another s
 - *Markdown*: a `.zip` with one file per day (`2026/2026-12-14.md`, with the date in YAML front matter) and the images in `images/`, linked relatively, so it opens in any Markdown editor. A single day without images downloads as a plain `.md` file.
 - *PDF*: the selected days are laid out for print, one page per day, and the browser's print dialog opens; choose "Save as PDF".
 
+**Import from Google Docs.** The upload button in the sidebar imports a document: in Google Docs choose *File → Download → Microsoft Word (.docx)* (Markdown and plain-text files work too). The file is read in the browser ([`web/src/lib/import/`](web/src/lib/import/)): it's split into days wherever a heading or short line is a date, in English, French or Spanish ("Monday, 14 December 2026", "14 déc.", "lunes 14 de diciembre", "14/12/2026", "2026-12-14"); text after the date ("14 décembre – Lyon") becomes the day's heading. The same date twice is merged. Alternatively everything can go on one chosen day. A preview lists each day before anything is written. Headings, bold, italic, lists, quotes, links and embedded images come over; other formatting (fonts, colours, tables) doesn't. Images are resized, stripped of metadata and encrypted like pasted ones. Days that already have text get the import added below a divider, or are skipped. Imported days go through the outbox, so an import interrupted by a lost connection finishes later.
+
 ## Development
 
 Requires Node 24+ (the server runs TypeScript directly and uses the built-in `node:sqlite`).
@@ -103,5 +105,5 @@ It copies the database with SQLite's online backup and the `images/` folder. Cop
 5. ~~Offline editing queue and revision history UI~~
 6. ~~Search and export (Markdown / PDF)~~
 7. ~~Installable app (PWA) and deployment polish~~
-8. Import from Google Docs
+8. ~~Import from Google Docs~~
 9. Storage cleanup for images no longer used by any entry or revision
