@@ -52,6 +52,7 @@ export class Outbox {
   private attempts = new Map<string, number>();
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private listeners = new Set<() => void>();
+  private editors = new Set<() => Promise<void>>();
   private seq = 0;
   private disposed = false;
   /** Bumped on every change, as a cheap snapshot for React. */
@@ -84,6 +85,19 @@ export class Outbox {
 
   status(date: string): DateStatus {
     return this.statuses.get(date) ?? SAVED;
+  }
+
+  /** Registers an open editor's way of writing edits it is still holding back. */
+  addEditor(flush: () => Promise<void>): () => void {
+    this.editors.add(flush);
+    return () => {
+      this.editors.delete(flush);
+    };
+  }
+
+  /** Writes what open editors are holding back, so readers see everything typed so far. */
+  async flushEditors(): Promise<void> {
+    await Promise.all([...this.editors].map((flush) => flush()));
   }
 
   /** Days with edits the server hasn't accepted yet (non-empty ones show as written). */

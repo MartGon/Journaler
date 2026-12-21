@@ -63,6 +63,26 @@ describe("archive", () => {
     outbox.dispose();
   });
 
+  it("collects what an open editor hasn't written yet", async () => {
+    const outbox = new Outbox(dataKey, "ana", () => {});
+    server.state.offline = true;
+    await outbox.init();
+    // Stands in for an editor still inside its typing pause.
+    let held: string | null = "typed a moment ago";
+    const remove = outbox.addEditor(async () => {
+      if (held === null) return;
+      const markdown = held;
+      held = null;
+      await outbox.write("2026-12-16", markdown);
+    });
+    server.state.offline = false;
+
+    const snapshot = await new Archive(dataKey, "ana", outbox).refresh();
+    expect(snapshot.entries.find((e) => e.date === "2026-12-16")?.markdown).toBe("typed a moment ago");
+    remove();
+    outbox.dispose();
+  });
+
   it("searches the device's copy when offline", async () => {
     const archive = new Archive(dataKey, "ana", null);
     server.state.offline = true;

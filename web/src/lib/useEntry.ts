@@ -49,6 +49,9 @@ export function useEntry(date: string, dataKey: CryptoKey, username: string, out
     return outbox.write(date, latest.current);
   }, [date, outbox]);
 
+  // Search, export and image cleanup read through the outbox: let them collect edits still waiting here.
+  useEffect(() => outbox.addEditor(flush), [outbox, flush]);
+
   const change = useCallback(
     (markdown: string) => {
       latest.current = markdown;

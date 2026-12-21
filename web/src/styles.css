@@ -223,8 +223,8 @@ h3 {
   font-weight: 500;
 }
 
-.form input:not([type="checkbox"]),
-.auth-card input:not([type="checkbox"]) {
+.form input:not([type="checkbox"], [type="radio"]),
+.auth-card input:not([type="checkbox"], [type="radio"]) {
   height: 2.6rem;
   padding: 0 0.8rem;
   border: 1px solid var(--line-strong);
@@ -234,7 +234,7 @@ h3 {
   font-size: 1rem;
 }
 
-.form input:focus {
+.form input:not([type="checkbox"], [type="radio"]):focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
@@ -247,7 +247,7 @@ h3 {
   font-size: 0.875rem;
 }
 
-.check input {
+.check input:is([type="checkbox"], [type="radio"]) {
   margin: 0.2rem 0 0;
   width: 1rem;
   height: 1rem;
@@ -1127,8 +1127,13 @@ h3 {
 }
 
 .history-when {
+  display: block;
   font-weight: 600;
-  text-transform: capitalize;
+}
+
+/* Only the first letter: capitalize would turn "12 seconds ago" into "12 Seconds Ago". */
+.history-when::first-letter {
+  text-transform: uppercase;
 }
 
 .history-preview {

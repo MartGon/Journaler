@@ -13,7 +13,17 @@ describe("printing and highlighting", () => {
     ]);
     expect(day!.html).toContain("<h1>Title</h1>");
     expect(day!.html).toContain("<strong>bold</strong>");
-    expect(day!.html).toContain('src="journal-image:0b6d3c1e-7a0e-4f3e-9d43-1a2b3c4d5e6f?w=4&amp;h=3"');
+    // The reference isn't a src the browser would try to load.
+    expect(day!.html).toContain('data-journal-src="journal-image:0b6d3c1e-7a0e-4f3e-9d43-1a2b3c4d5e6f?w=4&amp;h=3"');
+    expect(day!.html).not.toMatch(/\ssrc=/);
+  });
+
+  it("reads image references back from both attributes", () => {
+    const editor = new Editor({ extensions: journalExtensions(null), content: "" });
+    const id = "0b6d3c1e-7a0e-4f3e-9d43-1a2b3c4d5e6f";
+    editor.commands.setContent(`<img data-journal-src="journal-image:${id}"><img src="journal-image:${id}?w=4&amp;h=3"><img src="https://example.com/x.png">`);
+    expect(editor.getMarkdown().match(/!\[[^\]]*\]\([^)]+\)/g)).toEqual([`![](journal-image:${id})`, `![](journal-image:${id}?w=4&h=3)`]);
+    editor.destroy();
   });
 
   it("highlights search terms in the editor, ignoring accents", () => {

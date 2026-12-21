@@ -5,6 +5,7 @@ import type { ExportEntry } from "../lib/exporter";
 import { longDate } from "../lib/dates";
 import { parseImageSrc, type ImageStore } from "../lib/images";
 import { journalExtensions } from "./EntryEditor";
+import { SRC_ATTRIBUTE } from "./JournalImage";
 
 /**
  * Renders entries to HTML with the editor's own schema, so the printout matches what
@@ -48,7 +49,7 @@ export function PrintView({ entries, imageStore, onProgress, onDone }: Props) {
       let loaded = 0;
       for (const img of images) {
         // Keep the original reference: in development effects run twice over the same DOM.
-        img.dataset.ref ??= img.getAttribute("src") ?? "";
+        img.dataset.ref ??= img.getAttribute(SRC_ATTRIBUTE) ?? "";
         const ref = parseImageSrc(img.dataset.ref);
         if (!ref) {
           img.remove();

@@ -3,6 +3,9 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type Editor, type NodeViewProps
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { IMAGE_SCHEME, imageSrc, parseImageSrc, type ImageStore } from "../lib/images";
 
+/** Where rendered HTML keeps an image's journal reference. */
+export const SRC_ATTRIBUTE = "data-journal-src";
+
 interface Options {
   store: ImageStore | null;
 }
@@ -15,8 +18,21 @@ export const JournalImage = Image.extend<ImageOptions & Options>({
   addOptions() {
     return { ...this.parent!(), inline: false, allowBase64: false, store: null };
   },
+  addAttributes() {
+    return {
+      ...this.parent!(),
+      // Written as data-journal-src, never src: ProseMirror renders this plain <img> when
+      // copying, or briefly when TipTap detaches the React view, and the browser would try
+      // to load "journal-image:…" (blocked by the CSP, but logged as an error).
+      src: {
+        default: null,
+        parseHTML: (element: HTMLElement) => element.getAttribute(SRC_ATTRIBUTE) ?? element.getAttribute("src"),
+        renderHTML: (attributes: Record<string, unknown>) => ({ [SRC_ATTRIBUTE]: attributes.src }),
+      },
+    };
+  },
   parseHTML() {
-    return [{ tag: `img[src^="${IMAGE_SCHEME}"]` }];
+    return [{ tag: `img[${SRC_ATTRIBUTE}^="${IMAGE_SCHEME}"]` }, { tag: `img[src^="${IMAGE_SCHEME}"]` }];
   },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);

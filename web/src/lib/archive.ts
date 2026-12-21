@@ -48,6 +48,15 @@ export class Archive {
 
   private async load(onProgress?: Progress): Promise<ArchiveSnapshot> {
     const prefix = `${this.username.toLowerCase()}:`;
+    // Include what was typed in the last moment, before the editor's short pause ran out.
+    await this.outbox?.flushEditors();
+    // Read unsent edits before the index: one sent meanwhile leaves the outbox and might
+    // reach the server only after the index was fetched, and would then be in neither.
+    const drafts = new Map<string, string>();
+    for (const { date } of this.outbox?.pendingDates() ?? []) {
+      const markdown = await this.outbox!.draftMarkdown(date);
+      if (markdown !== null) drafts.set(date, markdown);
+    }
     let index: EntrySummary[] | null = null;
     try {
       index = await api.entryIndex();
@@ -96,9 +105,7 @@ export class Archive {
     if (index) for (const date of cached.keys()) if (!wanted.has(date)) await uncacheEntry(this.username, date);
 
     const result = new Map<string, ArchivedEntry>(this.decrypted);
-    for (const { date } of this.outbox?.pendingDates() ?? []) {
-      const markdown = await this.outbox!.draftMarkdown(date);
-      if (markdown === null) continue;
+    for (const [date, markdown] of drafts) {
       if (markdown.trim() === "") result.delete(date);
       else result.set(date, { date, markdown, updatedAt: Date.now() });
     }
