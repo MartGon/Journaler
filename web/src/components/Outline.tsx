@@ -1,15 +1,10 @@
 import type { Editor } from "@tiptap/react";
-import { useEditorState } from "@tiptap/react";
+import { useEditorValue } from "../lib/useEditorValue";
 import { readHeadings } from "./EntryEditor";
 
 /** Table of contents for the open entry, built from its headings. */
 export function Outline({ editor, onNavigate }: { editor: Editor | null; onNavigate?: () => void }) {
-  const headings =
-    useEditorState({
-      editor,
-      selector: ({ editor }) => (editor ? readHeadings(editor) : []),
-      equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    }) ?? [];
+  const headings = useEditorValue(editor, readHeadings) ?? [];
 
   const jump = (pos: number) => {
     if (!editor) return;

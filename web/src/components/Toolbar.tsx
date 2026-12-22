@@ -1,6 +1,7 @@
-import { useEditorState, type Editor } from "@tiptap/react";
+import type { Editor } from "@tiptap/react";
 import { useRef, type ReactNode } from "react";
 import type { ImageStore } from "../lib/images";
+import { useEditorValue } from "../lib/useEditorValue";
 import { Icon, type IconName } from "./Icon";
 import { imageFiles, insertImages } from "./JournalImage";
 
@@ -42,24 +43,18 @@ interface ToolbarProps {
 
 export function Toolbar({ editor, imageStore, onError }: ToolbarProps) {
   const fileInput = useRef<HTMLInputElement>(null);
-  const state = useEditorState({
-    editor,
-    selector: ({ editor }) =>
-      editor
-        ? {
-            h1: editor.isActive("heading", { level: 1 }),
-            h2: editor.isActive("heading", { level: 2 }),
-            h3: editor.isActive("heading", { level: 3 }),
-            bold: editor.isActive("bold"),
-            italic: editor.isActive("italic"),
-            bullet: editor.isActive("bulletList"),
-            ordered: editor.isActive("orderedList"),
-            quote: editor.isActive("blockquote"),
-            canUndo: editor.can().undo(),
-            canRedo: editor.can().redo(),
-          }
-        : null,
-  });
+  const state = useEditorValue(editor, (editor) => ({
+    h1: editor.isActive("heading", { level: 1 }),
+    h2: editor.isActive("heading", { level: 2 }),
+    h3: editor.isActive("heading", { level: 3 }),
+    bold: editor.isActive("bold"),
+    italic: editor.isActive("italic"),
+    bullet: editor.isActive("bulletList"),
+    ordered: editor.isActive("orderedList"),
+    quote: editor.isActive("blockquote"),
+    canUndo: editor.can().undo(),
+    canRedo: editor.can().redo(),
+  }));
 
   if (!editor || !state) return <div className="toolbar" aria-hidden />;
   const chain = () => editor.chain().focus();
