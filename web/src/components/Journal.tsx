@@ -9,6 +9,7 @@ import { ImageStore } from "../lib/images";
 import { dbList } from "../lib/localdb";
 import { Outbox } from "../lib/outbox";
 import { adjacentPage, anchorDay, covers, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
+import { useDrawerSwipe } from "../lib/useDrawerSwipe";
 import { SpellChecker } from "../lib/spell/checker";
 import { useSpellingSettings } from "../lib/spell/settings";
 import type { Unlocked } from "../lib/session";
@@ -42,6 +43,9 @@ interface Props {
 export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const appRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  useDrawerSwipe(appRef, sidebarRef, drawerOpen, setDrawerOpen);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -209,8 +213,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   };
 
   return (
-    <div className="app" data-drawer={drawerOpen || undefined} data-goals={panelOpen || undefined}>
-      <aside className="sidebar" aria-label="Journal navigation">
+    <div ref={appRef} className="app" data-drawer={drawerOpen || undefined} data-goals={panelOpen || undefined}>
+      <aside ref={sidebarRef} className="sidebar" aria-label="Journal navigation">
         <div className="sidebar-brand">
           <img src="/icon.svg" alt="" width={26} height={26} />
           <span>Journaler</span>

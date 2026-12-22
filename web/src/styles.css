@@ -1862,12 +1862,22 @@ h3 {
     transform: none;
   }
 
-  .app[data-drawer] .scrim {
+  .app:is([data-drawer], [data-dragging]) .scrim {
     display: block;
     position: fixed;
     inset: 0;
     z-index: 10;
     background: rgba(20, 18, 15, 0.35);
+  }
+
+  /* Following a finger: see useDrawerSwipe. */
+  .app[data-dragging] .sidebar {
+    transform: translateX(calc((var(--drawer) - 1) * 100%));
+    transition: none;
+  }
+
+  .app[data-dragging] .scrim {
+    opacity: var(--drawer);
   }
 
   .drawer-close,
