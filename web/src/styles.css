@@ -758,12 +758,18 @@ h3 {
   overflow-wrap: break-word;
 }
 
-.prose > * + * {
+/* `:where` keeps this reset weaker than the spacing below, which it would otherwise cancel. */
+:where(.prose p) {
+  margin: 0;
+}
+
+.prose > * + *,
+.prose blockquote > * + * {
   margin-top: 0.9em;
 }
 
-.prose p {
-  margin: 0;
+.prose > :is(h1, h2, h3, h4) + p {
+  margin-top: 0.45em;
 }
 
 .prose h1,
