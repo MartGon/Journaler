@@ -1,6 +1,8 @@
 import { Editor } from "@tiptap/core";
 import { journalExtensions } from "../../components/EntryEditor";
 import { IMAGE_SCHEME } from "../images";
+import { comparePages } from "../pages";
+import { goalList, isGroupLabel, mentionsPeriod, parseGoalHeading, resolveGoalPage } from "./goals";
 import { parseDateLine, parsePeriodHeading, type DateOrder } from "./dates";
 
 /*
@@ -12,6 +14,8 @@ import { parseDateLine, parsePeriodHeading, type DateOrder } from "./dates";
  *      placeholder `journal-image:<id>` until they're encrypted and uploaded.
  *   2. The HTML is split wherever a heading or short paragraph is a date. Headings that
  *      only group days ("September 2026") are dropped; their year applies to the dates below.
+ *      A document of goals is split at weeks, months and years instead, and its lists
+ *      become checkboxes (see ./goals).
  *   3. Each day's HTML is normalised through the editor schema into Markdown, so only
  *      what the journal supports (headings, emphasis, lists, quotes, links, images)
  *      survives.
@@ -26,7 +30,7 @@ export interface SourceDocument {
 }
 
 export interface SplitOptions {
-  mode: "dates" | "single";
+  mode: "dates" | "goals" | "single";
   /** For mode "single". */
   date: string;
   /** Year for dates written without one. */
@@ -35,6 +39,7 @@ export interface SplitOptions {
 }
 
 export interface ImportedDay {
+  /** The page to write: a day, or a week, month or year of goals. */
   date: string;
   markdown: string;
   words: number;
@@ -46,6 +51,8 @@ export interface SplitResult {
   days: ImportedDay[];
   /** Words before the first date or between a month heading and its first date: they belong to no day. */
   unassignedWords: number;
+  /** Headings in a goals document that mention a date but don't start a page. */
+  unrecognised: string[];
 }
 
 export const SUPPORTED = ".docx,.odt,.md,.markdown,.txt";
@@ -164,6 +171,7 @@ export function splitDays(source: SourceDocument, options: SplitOptions): SplitR
   let current: string | null = options.mode === "single" ? options.date : null;
   let unassignedWords = 0;
   let fallbackYear = options.fallbackYear;
+  const unrecognised: string[] = [];
   for (const element of [...body.children]) {
     if (options.mode === "dates" && BLOCKS.has(element.tagName)) {
       const line = parseDateLine(element.textContent ?? "", { fallbackYear, order: options.order });
@@ -180,7 +188,18 @@ export function splitDays(source: SourceDocument, options: SplitOptions): SplitR
         continue;
       }
     }
-    if (current) add(current, element.outerHTML);
+    if (options.mode === "goals" && BLOCKS.has(element.tagName)) {
+      const text = element.textContent ?? "";
+      const page = goalPage(element, options, current);
+      if (page) {
+        current = page.page;
+        if (page.rest) add(current, `<h2>${escapeHtml(page.rest)}</h2>`);
+        continue;
+      }
+      if (element.tagName !== "P" && mentionsPeriod(text)) unrecognised.push(text.trim());
+    }
+    if (current && options.mode === "goals") add(current, goalHtml(element));
+    else if (current) add(current, element.outerHTML);
     else unassignedWords += countWords(element.textContent ?? "");
   }
 
@@ -198,11 +217,39 @@ export function splitDays(source: SourceDocument, options: SplitOptions): SplitR
         images: [...new Set([...markdown.matchAll(IMAGE_ID)].map((m) => m[1]!))],
       });
     }
-    days.sort((a, b) => (a.date < b.date ? -1 : 1));
-    return { days, unassignedWords };
+    days.sort((a, b) => comparePages(a.date, b.date));
+    return { days, unassignedWords, unrecognised };
   } finally {
     editor.destroy();
   }
+}
+
+/** The goal page an element starts, if it's a heading for a week, month or year. */
+function goalPage(element: Element, { order, fallbackYear }: Pick<SplitOptions, "order" | "fallbackYear">, previous: string | null) {
+  const heading = parseGoalHeading(element.textContent ?? "", order);
+  // A line that only says "April" is more likely a note, unless it's styled as a heading.
+  if (!heading || (element.tagName === "P" && !heading.explicit)) return null;
+  const page = resolveGoalPage(heading, previous, fallbackYear);
+  return page && { page, rest: heading.rest };
+}
+
+function goalHtml(element: Element): string {
+  if (element.tagName === "UL" || element.tagName === "OL") return goalList(element);
+  return isGroupLabel(element) ? `<h2>${escapeHtml(element.textContent!.trim())}</h2>` : element.outerHTML;
+}
+
+/** Whether a document reads as goals per week, month or year rather than as a journal. */
+export function looksLikeGoals(source: SourceDocument, options: Pick<SplitOptions, "order" | "fallbackYear">): boolean {
+  const body = new DOMParser().parseFromString(`<body>${source.html}</body>`, "text/html").body;
+  let goals = 0;
+  let days = 0;
+  for (const element of [...body.children].filter((el) => BLOCKS.has(el.tagName))) {
+    const text = element.textContent ?? "";
+    // Month and year headings also group the days of a journal, so only clear ones count.
+    if (parseGoalHeading(text, options.order)?.explicit && goalPage(element, options, null)) goals++;
+    else if (parseDateLine(text, options)) days++;
+  }
+  return goals > days;
 }
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -23,7 +23,7 @@ export interface DateLine {
   hasYear: boolean;
 }
 
-const MONTHS: Record<string, number> = {};
+export const MONTHS: Record<string, number> = {};
 const addMonths = (names: string[][]) => names.forEach((list, i) => list.forEach((name) => (MONTHS[name] = i + 1)));
 addMonths([
   ["january", "jan", "janvier", "janv", "enero", "ene"],
@@ -40,7 +40,7 @@ addMonths([
   ["december", "dec", "decembre", "diciembre", "dic"],
 ]);
 
-const WEEKDAYS = new Set(
+export const WEEKDAYS = new Set(
   [
     "monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun",
     "lundi mardi mercredi jeudi vendredi samedi dimanche lun mer jeu ven sam dim",
@@ -55,10 +55,10 @@ const FILLER = new Set(["the", "of", "de", "del", "le", "el"]);
 
 /** "mar" (mardi, martes) also means March, so it only counts as a weekday after a date. */
 const WEEKDAY_NAMES = [...WEEKDAYS, "mar"].join("|");
-const MONTH_NAMES = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
+export const MONTH_NAMES = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
 const DAY = String.raw`(\d{1,2})(?:st|nd|rd|th|er|º|°|o)?`;
 
-function valid(year: number, month: number, day: number): string | null {
+export function validDate(year: number, month: number, day: number): string | null {
   if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1000 || year > 9999) return null;
   const d = new Date(Date.UTC(year, month - 1, day));
   if (d.getUTCMonth() !== month - 1) return null;
@@ -103,7 +103,7 @@ export function parseDateLine(text: string, options: { fallbackYear: number; ord
     const m = line.match(re);
     if (!m) continue;
     const [year, month, day] = read(m, options.order);
-    const iso = valid(year ? fullYear(year) : options.fallbackYear, month, day);
+    const iso = validDate(year ? fullYear(year) : options.fallbackYear, month, day);
     if (!iso) return null;
     const [afterSeparator, inParentheses] = m.slice(-2);
     const rest = afterSeparator

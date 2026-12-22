@@ -2,6 +2,7 @@ import { api } from "../api";
 import { decryptEntry, encryptImage } from "../crypto";
 import { IMAGE_SCHEME, imageSrc, processImage, type ImageRef } from "../images";
 import type { Outbox } from "../outbox";
+import { pageTitle } from "../pages";
 import type { ImportedDay } from "./parse";
 
 /*
@@ -41,7 +42,7 @@ export async function importDays(
   const result: ImportResult = { imported: 0, skipped: 0, failedImages: 0 };
 
   for (const [index, day] of days.entries()) {
-    deps.onProgress?.(`Importing ${day.date} (${index + 1} of ${days.length})…`);
+    deps.onProgress?.(`Importing ${pageTitle(day.date)} (${index + 1} of ${days.length})…`);
     const before = (await deps.existing(day.date)).trim();
     if (before && existingDays === "skip") {
       result.skipped++;

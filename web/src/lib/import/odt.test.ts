@@ -13,6 +13,8 @@ const AUTOMATIC = `
   <style:style style:name="P1" style:family="paragraph" style:parent-style-name="Heading_20_2"/>
   <style:style style:name="T1" style:family="text" style:parent-style-name="Strong_20_Emphasis"><style:text-properties fo:font-style="italic"/></style:style>
   <style:style style:name="T2" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style>
+  <style:style style:name="T3" style:family="text" style:parent-style-name="Strong_20_Emphasis"><style:text-properties style:text-line-through-style="solid"/></style:style>
+  <style:style style:name="T4" style:family="text"><style:text-properties style:text-line-through-style="none"/></style:style>
   <text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/><text:list-level-style-bullet text:level="2"/></text:list-style>`;
 
 const odt = (body: string, extra: Record<string, Uint8Array> = {}) => {
@@ -37,6 +39,11 @@ describe("reading .odt files", () => {
     expect(html(`<text:p>a <text:span text:style-name="T1">b<text:span text:style-name="T2">c</text:span></text:span></text:p>`)).toBe(
       "<p>a <strong><em>b</em></strong><em>c</em></p>",
     );
+  });
+
+  it("reads crossed-out text", () => {
+    const span = (style: string) => `<text:span text:style-name="${style}">x</text:span>`;
+    expect(html(`<text:p>${span("T3")}${span("T4")}</text:p>`)).toBe("<p><strong><s>x</s></strong>x</p>");
   });
 
   it("reads numbered and nested lists", () => {

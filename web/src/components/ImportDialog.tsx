@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Archive } from "../lib/archive";
-import { longDate, today } from "../lib/dates";
+import { today } from "../lib/dates";
 import type { DateOrder } from "../lib/import/dates";
-import { readDocument, splitDays, SUPPORTED, type SourceDocument, type SplitOptions } from "../lib/import/parse";
+import { looksLikeGoals, readDocument, splitDays, SUPPORTED, type SourceDocument, type SplitOptions } from "../lib/import/parse";
 import { importDays, journalImportDeps, type ExistingDays, type ImportResult } from "../lib/import/run";
 import type { Outbox } from "../lib/outbox";
+import { countGoals } from "../lib/carryOver";
+import { firstDay, isGoalPage, pageTitle } from "../lib/pages";
 import { Dialog } from "./Dialog";
 
 interface Props {
   archive: Archive;
   outbox: Outbox;
   dataKey: CryptoKey;
-  /** Called after importing, with the days written. */
+  /** Called after importing, with the pages written. */
   onImported: (dates: string[]) => void;
   onOpenDay: (date: string) => void;
   onClose: () => void;
@@ -21,7 +23,7 @@ type Step = { name: "choose" } | { name: "importing"; message: string } | { name
 
 const yearInName = (name: string) => Number(name.match(/(?:^|\D)((?:19|20)\d\d)(?:\D|$)/)?.[1]) || null;
 
-/** Import from Google Docs (or any Word / Markdown / text file), split into days. */
+/** Import from Google Docs (or any Word / Markdown / text file), split into days or goal pages. */
 export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, onClose }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<SourceDocument | null>(null);
@@ -56,7 +58,9 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
     const year = yearInName(chosen.name);
     if (year) setFallbackYear(year);
     try {
-      setSource(await readDocument(chosen));
+      const document = await readDocument(chosen);
+      setSource(document);
+      setMode(looksLikeGoals(document, { fallbackYear: year ?? fallbackYear, order }) ? "goals" : "dates");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -77,6 +81,8 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
   const clashing = days.filter((d) => written?.has(d.date)).length;
   const imageCount = new Set(days.flatMap((d) => d.images)).size;
   const now = today();
+  const [one, many] = mode === "goals" ? ["page", "pages"] : ["day", "days"];
+  const count = (n: number) => `${n} ${n === 1 ? one : many}`;
 
   const run = async () => {
     if (!source || days.length === 0) return;
@@ -107,15 +113,15 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
     return (
       <Dialog title="Import finished" onClose={onClose}>
         <p>
-          Imported {imported} {imported === 1 ? "day" : "days"}
+          Imported {count(imported)}
           {skipped > 0 && `, skipped ${skipped} that already had text`}.
           {failedImages > 0 && ` ${failedImages} ${failedImages === 1 ? "image" : "images"} couldn't be read (unsupported format) and ${failedImages === 1 ? "was" : "were"} left out.`}
         </p>
-        <p className="muted small">The days are saved on this device and syncing to the server; the calendar shows them already.</p>
+        <p className="muted small">The {many} are saved on this device and syncing to the server; the {mode === "goals" ? "Goals links in the sidebar open them" : "calendar shows them"} already.</p>
         <div className="dialog-actions">
           {step.first && (
             <button type="button" className="button" onClick={() => onOpenDay(step.first!)}>
-              Open {longDate(step.first)}
+              Open {pageTitle(step.first)}
             </button>
           )}
           <button type="button" className="button primary" onClick={onClose}>
@@ -139,12 +145,19 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
         {source && (
           <>
             <fieldset className="choice-group">
-              <legend>Days</legend>
+              <legend>Pages</legend>
               <label className="check">
                 <input type="radio" name="mode" checked={mode === "dates"} onChange={() => setMode("dates")} />
                 <span>
                   Start a new day at each date
                   <span className="muted small block">Headings or short lines like “Monday, 14 December”, “14 décembre 2026”, “lunes 14 de diciembre”, “14/12/2026” or “14/12 Mon - Title”.</span>
+                </span>
+              </label>
+              <label className="check">
+                <input type="radio" name="mode" checked={mode === "goals"} onChange={() => setMode("goals")} />
+                <span>
+                  Goals: start a page at each week, month or year
+                  <span className="muted small block">Headings like “Dec 14 - Dec 21”, “Week 51”, “December Objectives” or “Goals 2026”. List items become checkboxes, ticked if they’re crossed out.</span>
                 </span>
               </label>
               <label className="check">
@@ -155,7 +168,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 </span>
               </label>
             </fieldset>
-            {mode === "dates" && (
+            {mode !== "single" && (
               <div className="import-options">
                 <label>
                   Year for dates without one
@@ -177,27 +190,28 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
               <>
                 <p className="small" role="status">
                   {days.length === 0
-                    ? "No dates found. Check the options above, or put everything on one day."
-                    : `${days.length} ${days.length === 1 ? "day" : "days"}${days.length > 1 ? `, ${longDate(days[0]!.date)} to ${longDate(days.at(-1)!.date)}` : ""}${imageCount ? `, ${imageCount} ${imageCount === 1 ? "image" : "images"}` : ""}.`}
+                    ? `No ${mode === "goals" ? "weeks, months or years" : "dates"} found. Check the options above, or put everything on one day.`
+                    : `${count(days.length)}${mode === "dates" && days.length > 1 ? `, ${pageTitle(days[0]!.date)} to ${pageTitle(days.at(-1)!.date)}` : ""}${imageCount ? `, ${imageCount} ${imageCount === 1 ? "image" : "images"}` : ""}.`}
                 </p>
                 {[
                   ...source.warnings,
-                  ...(split && split.unassignedWords > 0 ? [`${split.unassignedWords} ${split.unassignedWords === 1 ? "word isn't" : "words aren't"} under any date (before the first one, or right after a month heading) and won't be imported.`] : []),
+                  ...(split && split.unassignedWords > 0 ? [`${split.unassignedWords} ${split.unassignedWords === 1 ? "word isn't" : "words aren't"} under any ${mode === "goals" ? "week, month or year (before the first one)" : "date (before the first one, or right after a month heading)"} and won't be imported.`] : []),
+                  ...(split?.unrecognised.length ? [`Not recognised as the start of a page, so kept as text on the page above: ${split.unrecognised.map((h) => `“${h}”`).join(", ")}.`] : []),
                 ].map((warning) => (
                   <p key={warning} className="small import-warning">
                     {warning}
                   </p>
                 ))}
                 {days.length > 0 && (
-                  <ul className="import-days" aria-label="Days to import">
+                  <ul className="import-days" aria-label="Pages to import">
                     {days.map((day) => (
                       <li key={day.date}>
-                        <span className="import-date">{longDate(day.date)}</span>
+                        <span className="import-date">{pageTitle(day.date)}</span>
                         <span className="import-preview muted">{preview(day.markdown)}</span>
                         <span className="muted small">
-                          {day.words} words{day.images.length > 0 && ` · ${day.images.length} img`}
+                          {isGoalPage(day.date) ? goalCount(day.markdown) : `${day.words} words`}{day.images.length > 0 && ` · ${day.images.length} img`}
                           {written?.has(day.date) && " · has text"}
-                          {day.date > now && " · future"}
+                          {firstDay(day.date) > now && " · future"}
                         </span>
                       </li>
                     ))}
@@ -206,7 +220,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 {clashing > 0 && (
                   <fieldset className="choice-group">
                     <legend>
-                      {clashing} {clashing === 1 ? "day already has" : "days already have"} text
+                      {count(clashing)} already {clashing === 1 ? "has" : "have"} text
                     </legend>
                     <label className="check">
                       <input type="radio" name="existing" checked={existingDays === "append"} onChange={() => setExistingDays("append")} />
@@ -214,7 +228,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                     </label>
                     <label className="check">
                       <input type="radio" name="existing" checked={existingDays === "skip"} onChange={() => setExistingDays("skip")} />
-                      <span>Skip those days</span>
+                      <span>Skip {clashing === 1 ? `that ${one}` : `those ${many}`}</span>
                     </label>
                   </fieldset>
                 )}
@@ -233,17 +247,23 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
           Cancel
         </button>
         <button type="button" className="button primary" disabled={days.length === 0 || written === null} onClick={() => void run()}>
-          Import {days.length > 0 ? `${days.length} ${days.length === 1 ? "day" : "days"}` : ""}
+          Import {days.length > 0 && count(days.length)}
         </button>
       </div>
     </Dialog>
   );
 }
 
+const goalCount = (markdown: string) => {
+  const { done, total } = countGoals(markdown);
+  return `${done}/${total} goals done`;
+};
+
 const preview = (markdown: string) =>
   markdown
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/[#*_>`-]+/g, " ")
+    .replace(/^[ \t]*[-*+] \[[ x]\]/gm, " ")
+    .replace(/[#*_>`~\\-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 90);

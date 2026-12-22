@@ -263,7 +263,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
 
       {panelOpen && (
         <GoalsPanel
-          key={weekPage}
+          key={`${weekPage}:${reloads}`}
           page={weekPage}
           dataKey={session.dataKey}
           username={session.user.username}
@@ -322,7 +322,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           outbox={outbox}
           dataKey={session.dataKey}
           onImported={(dates) => {
-            if (dates.includes(date)) setReloads((n) => n + 1);
+            if (dates.includes(date) || dates.includes(weekPage)) setReloads((n) => n + 1);
             for (const year of new Set(dates.map((d) => Number(d.slice(0, 4))))) loadYear(year);
           }}
           onOpenDay={(day) => {

@@ -6,8 +6,8 @@ import type { SourceDocument } from "./parse";
  * Reads an OpenDocument text file (.odt, from LibreOffice or Google Docs) into HTML.
  *
  * An .odt is a zip: content.xml has the text, styles.xml the named styles, Pictures/
- * the images. Only what the journal supports is read: headings, bold, italic, lists,
- * links, images and line breaks. Unknown elements contribute their text.
+ * the images. Only what the journal supports is read: headings, bold, italic,
+ * strikethrough, lists, links, images and line breaks. Unknown elements contribute their text.
  */
 
 interface Style {
@@ -16,11 +16,15 @@ interface Style {
   outlineLevel: number | null;
   bold: boolean | null;
   italic: boolean | null;
+  struck: boolean | null;
 }
+
+const PLAIN: Marks = { bold: false, italic: false, struck: false };
 
 interface Marks {
   bold: boolean;
   italic: boolean;
+  struck: boolean;
 }
 
 /** Elements whose text isn't part of the document's flow. */
@@ -102,12 +106,14 @@ class OdtReader {
       const text = [...el.children].find((c) => c.tagName === "style:text-properties");
       const weight = text?.getAttribute("fo:font-weight");
       const slant = text?.getAttribute("fo:font-style");
+      const line = text?.getAttribute("style:text-line-through-style");
       this.styles.set(`${el.getAttribute("style:family")}:${name}`, {
         parent: el.getAttribute("style:parent-style-name"),
         displayName: el.getAttribute("style:display-name") ?? (name ?? "").replace(/_20_/g, " "),
         outlineLevel: Number(el.getAttribute("style:default-outline-level")) || null,
         bold: weight ? weight === "bold" || Number(weight) >= 600 : null,
         italic: slant ? slant !== "normal" : null,
+        struck: line ? line !== "none" : null,
       });
     }
     for (const el of [...doc.getElementsByTagName("text:list-style")]) {
@@ -132,6 +138,7 @@ class OdtReader {
     return {
       bold: chain.find((s) => s.bold !== null)?.bold ?? inherited.bold,
       italic: chain.find((s) => s.italic !== null)?.italic ?? inherited.italic,
+      struck: chain.find((s) => s.struck !== null)?.struck ?? inherited.struck,
     };
   }
 
@@ -157,9 +164,8 @@ class OdtReader {
       case "text:p":
       case "text:h": {
         const level = this.headingLevel(el);
-        const plain = { bold: false, italic: false };
         // A heading's own style is usually bold; that's its look, not emphasis.
-        const html = this.inline(el, level ? plain : this.marks("paragraph", el.getAttribute("text:style-name"), plain));
+        const html = this.inline(el, level ? PLAIN : this.marks("paragraph", el.getAttribute("text:style-name"), PLAIN));
         if (!html.trim()) return "";
         const tag = level ? `h${level}` : "p";
         return `<${tag}>${html}</${tag}>`;
@@ -169,7 +175,7 @@ class OdtReader {
       case "table:table":
         return `<table>${this.rows(el)}</table>`;
       case "draw:frame": {
-        const html = this.inline(el, { bold: false, italic: false });
+        const html = this.inline(el, PLAIN);
         return html.trim() ? `<p>${html}</p>` : "";
       }
       default:
@@ -269,9 +275,10 @@ class OdtReader {
       .join("<br>");
   }
 
-  private text(text: string, { bold, italic }: Marks): string {
+  private text(text: string, { bold, italic, struck }: Marks): string {
     let html = escape(text);
     if (!text.trim()) return html;
+    if (struck) html = `<s>${html}</s>`;
     if (italic) html = `<em>${html}</em>`;
     if (bold) html = `<strong>${html}</strong>`;
     return html;
