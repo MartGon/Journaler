@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImageStore } from "../lib/images";
 import type { SpellChecker } from "../lib/spell/checker";
 import { JournalImage, imageFiles, insertImages } from "./JournalImage";
+import { RepeatCounter, type RepeatOptions } from "./RepeatCounter";
 import { SearchHighlight } from "./SearchHighlight";
 import { SpellCheck, misspellingAt } from "./SpellCheck";
 import { SpellMenu, type SpellMenuTarget } from "./SpellMenu";
@@ -34,7 +35,7 @@ export function readHeadings(editor: Editor): Heading[] {
 }
 
 /** Everything an entry document can contain. Shared with tests, so Markdown round-trips are checked against the real schema. */
-export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null, placeholder = "Start writing…") {
+export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null, placeholder = "Start writing…", repeats: RepeatOptions | null = null) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
@@ -49,6 +50,7 @@ export function journalExtensions(imageStore: ImageStore | null, spellChecker: S
     Placeholder.configure({ placeholder }),
     SpellCheck.configure({ checker: spellChecker }),
     SearchHighlight,
+    RepeatCounter.configure({ repeats }),
   ];
 }
 
@@ -64,19 +66,21 @@ interface Props {
   highlight?: string[];
   /** Shown while the page is empty. */
   placeholder?: string;
+  /** On a goal page: counts repeating goals. Read once, when the editor is created. */
+  repeats?: RepeatOptions;
   /** Names the text box for screen readers. */
   label?: string;
 }
 
 /** The writing surface. Content is Markdown in and out; the user edits rich text. */
-export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight, placeholder, label = "Journal entry" }: Props) {
+export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight, placeholder, repeats, label = "Journal entry" }: Props) {
   // Paste/drop handlers are fixed when the editor is created; route them through a ref.
   const addFiles = useRef<(files: File[], pos?: number) => void>(() => {});
   const [menu, setMenu] = useState<SpellMenuTarget | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const editor = useEditor({
-    extensions: journalExtensions(imageStore, spellChecker, placeholder),
+    extensions: journalExtensions(imageStore, spellChecker, placeholder, repeats),
     content: initialMarkdown,
     contentType: "markdown",
     editorProps: {

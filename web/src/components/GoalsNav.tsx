@@ -14,13 +14,19 @@ interface Props {
   day: string;
   details: ReadonlyMap<string, DayDetails>;
   onOpen: (page: string) => void;
+  onProgress: () => void;
 }
 
 /** Links to the week's, month's and year's goals, with how many are done. */
-export function GoalsNav({ page, day, details, onOpen }: Props) {
+export function GoalsNav({ page, day, details, onOpen, onProgress }: Props) {
   return (
     <nav className="goals-nav" aria-label="Goals">
-      <h2 className="sidebar-label">Goals</h2>
+      <div className="goals-nav-head">
+        <h2 className="sidebar-label">Goals</h2>
+        <button type="button" className="goals-progress" onClick={onProgress}>
+          Progress
+        </button>
+      </div>
       <ul>
         {KINDS.map(({ kind, label }) => {
           const target = pageFor(kind, day);

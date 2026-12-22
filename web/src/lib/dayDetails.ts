@@ -1,5 +1,5 @@
 import type { Archive } from "./archive";
-import { countGoals } from "./carryOver";
+import { countGoals } from "./goals";
 import { mentionedImages } from "./imageCleanup";
 import { plainText } from "./search";
 
@@ -20,14 +20,14 @@ export interface DayDetails {
 
 const MAX_TITLE = 90;
 
-export function describeDay(markdown: string): DayDetails {
+export function describeDay(markdown: string, page: string): DayDetails {
   const [first = ""] = plainText(markdown).split("\n");
   const withoutImages = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "");
   return {
     title: truncate(first.trim()),
     heading: /^\s*#{1,6}[ \t]+\S/.test(withoutImages),
     pictures: new Set(mentionedImages(markdown)).size,
-    goals: countGoals(markdown),
+    goals: countGoals(markdown, page),
   };
 }
 
@@ -57,7 +57,7 @@ export class DayDetailsStore {
     if (markdown.trim() === "") {
       if (!next.delete(date)) return;
     } else {
-      const details = describeDay(markdown);
+      const details = describeDay(markdown, date);
       const before = next.get(date);
       if (JSON.stringify(before) === JSON.stringify(details)) return;
       next.set(date, details);
@@ -74,7 +74,7 @@ export class DayDetailsStore {
   private async load(archive: Archive) {
     this.edited.clear();
     const { entries } = await archive.refresh();
-    const next = new Map(entries.map((e) => [e.date, describeDay(e.markdown)]));
+    const next = new Map(entries.map((e) => [e.date, describeDay(e.markdown, e.date)]));
     for (const date of this.edited) {
       const details = this.current.get(date);
       if (details) next.set(date, details);

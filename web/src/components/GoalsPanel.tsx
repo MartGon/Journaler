@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Archive } from "../lib/archive";
 import type { DayDetailsStore } from "../lib/dayDetails";
 import type { ImageStore } from "../lib/images";
@@ -15,6 +15,8 @@ import { Icon } from "./Icon";
 interface Props {
   /** The week's goal page. Mount with it as `key`. */
   page: string;
+  /** The day beside it: sessions logged here are for that day. */
+  day: string;
   dataKey: CryptoKey;
   username: string;
   outbox: Outbox;
@@ -30,9 +32,11 @@ interface Props {
 
 /** The week's goals beside the day being written, editable in place. */
 export function GoalsPanel(props: Props) {
-  const { page, dataKey, username, outbox, archive, dayDetails, imageStore, spellChecker, onAddWord, onError, onOpen, onClose } = props;
+  const { page, day, dataKey, username, outbox, archive, dayDetails, imageStore, spellChecker, onAddWord, onError, onOpen, onClose } = props;
   const { load, saveState, conflict, change, resolveConflict } = useEntry(page, dataKey, username, outbox);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const dayRef = useRef(day);
+  dayRef.current = day;
   const loaded = load.status === "ready" ? load.markdown : null;
   useEffect(() => {
     if (loaded !== null) dayDetails.set(page, loaded);
@@ -70,6 +74,7 @@ export function GoalsPanel(props: Props) {
               onEditor={setEditor}
               onError={onError}
               placeholder={GOALS_PLACEHOLDER}
+              repeats={{ page, day: () => dayRef.current }}
               label="Week goals"
             />
           </>

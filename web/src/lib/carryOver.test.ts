@@ -2,13 +2,13 @@
 import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import { journalExtensions } from "../components/EntryEditor";
-import { carryOver, countGoals, previousPage } from "./carryOver";
+import { carryOver, previousPage } from "./carryOver";
 
 const week = [
   "## Health",
-  "- [ ] Dentist: get the tooth checked\n- [x] Mindfulness (5x week)\n  - Monday: 15 min",
+  "- [ ] Dentist: get the tooth checked\n- [x] Meditate\n  - Monday: 15 min",
   "## Hobbies",
-  "- [ ] Pull ups (3x week)\n  - Monday: 3x8\n  - [x] Buy chalk\n  - [ ] Try 12 kg",
+  "- [ ] Pull ups\n  - Monday: 3x8\n  - [x] Buy chalk\n  - [ ] Try 12 kg",
   "A note about the week.",
   "**Misc**",
   "- Gaming club\n  - [ ] Make the poster\n- Just a remark",
@@ -23,13 +23,13 @@ describe("goal pages", () => {
   });
 
   it("carries unfinished goals, keeping sections and leaving notes behind", () => {
-    const { markdown, goals } = carryOver(week, "unfinished");
+    const { markdown, goals } = carryOver(week, "2026-W51", "unfinished");
     expect(markdown).toBe(
       [
         "## Health",
         "- [ ] Dentist: get the tooth checked",
         "## Hobbies",
-        "- [ ] Pull ups (3x week)\n  - [ ] Try 12 kg",
+        "- [ ] Pull ups\n  - [ ] Try 12 kg",
         "**Misc**",
         "- Gaming club\n  - [ ] Make the poster",
         "## Relationships",
@@ -39,16 +39,16 @@ describe("goal pages", () => {
   });
 
   it("carries every goal unticked for repeating ones", () => {
-    const { markdown, goals } = carryOver(week, "all");
+    const { markdown, goals } = carryOver(week, "2026-W51", "all");
     expect(goals).toBe(6);
-    expect(markdown).toContain("- [ ] Mindfulness (5x week)");
+    expect(markdown).toContain("- [ ] Meditate");
     expect(markdown).toContain("  - [ ] Buy chalk");
     expect(markdown).not.toMatch(/\[x\]|15 min|3x8|A note|remark/);
   });
 
   it("has nothing to carry when all is done or there are no checkboxes", () => {
-    expect(carryOver("## Health\n\n- [x] Done", "unfinished")).toEqual({ markdown: "", goals: 0 });
-    expect(carryOver("## Health\n\n- plain", "all")).toEqual({ markdown: "", goals: 0 });
+    expect(carryOver("## Health\n\n- [x] Done", "2026-W51", "unfinished")).toEqual({ markdown: "", goals: 0, repeating: 0 });
+    expect(carryOver("## Health\n\n- plain", "2026-W51", "all")).toEqual({ markdown: "", goals: 0, repeating: 0 });
   });
 
   it("finds the latest earlier page of the same kind", () => {
@@ -59,8 +59,12 @@ describe("goal pages", () => {
     expect(previousPage("2025", entries)).toBeNull();
   });
 
-  it("counts goals", () => {
-    expect(countGoals(week)).toEqual({ done: 2, total: 6 });
-    expect(countGoals("- plain\n- [ ] ")).toEqual({ done: 0, total: 0 });
+  it("always carries repeating goals, from zero and without their sessions", () => {
+    const page = "- [x] Pull ups (3x week)\n  - [x] Monday: 3x8\n  - [ ] Saturday: 4x4\n- [ ] Rent (once a month)\n  - [ ] Call\n- [x] Dentist";
+    expect(carryOver(page, "2026-W51", "unfinished")).toEqual({
+      markdown: "- [ ] Pull ups (3x week)\n- [ ] Rent (once a month)\n  - [ ] Call",
+      goals: 3,
+      repeating: 1,
+    });
   });
 });

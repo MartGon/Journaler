@@ -24,7 +24,7 @@ export function CarryOver({ page, editor, archive }: { page: string; editor: Edi
       .then(({ entries }) => {
         const previous = previousPage(page, entries);
         if (!live) return;
-        setOffer(previous && { from: previous.date, unfinished: carryOver(previous.markdown, "unfinished"), all: carryOver(previous.markdown, "all") });
+        setOffer(previous && { from: previous.date, unfinished: carryOver(previous.markdown, previous.date, "unfinished"), all: carryOver(previous.markdown, previous.date, "all") });
       })
       // Only a convenience: without it the page is simply blank.
       .catch(() => {});
@@ -40,12 +40,12 @@ export function CarryOver({ page, editor, archive }: { page: string; editor: Edi
   return (
     <div className="carry-over">
       <p className="small">
-        {unfinished.goals > 0 ? `Start from ${shortTitle(from)}?` : `Everything from ${shortTitle(from)} is done. Repeat those goals?`}
+        {unfinished.goals > 0 ? `Start from ${shortTitle(from)}?${unfinished.repeating ? " Repeating goals start again from zero." : ""}` : `Everything from ${shortTitle(from)} is done. Repeat those goals?`}
       </p>
       <div className="carry-over-actions">
         {unfinished.goals > 0 && (
           <button type="button" className="button small primary" onClick={() => insert(unfinished)}>
-            Carry over {unfinished.goals} unfinished
+            Carry over {unfinished.goals} {unfinished.repeating ? "unfinished or repeating" : "unfinished"}
           </button>
         )}
         {all.goals > unfinished.goals && (

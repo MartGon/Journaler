@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { carryOver, countGoals } from "../carryOver";
+import { carryOver } from "../carryOver";
+import { countGoals } from "../goals";
 import { parseGoalHeading, resolveGoalPage } from "./goals";
 import { looksLikeGoals, readMarkdown, splitDays, type SourceDocument, type SplitOptions } from "./parse";
 
@@ -84,8 +85,8 @@ describe("goals documents", () => {
 
   it("gives pages that count and carry over like ones written in the app", () => {
     const december = splitDays(source(html), options).days[1]!.markdown;
-    expect(countGoals(december)).toEqual({ done: 1, total: 4 });
-    expect(carryOver(december, "unfinished").markdown).toBe("## Misc\n\n- Phone:\n  - [ ] New ~~red~~ case\n\n- [ ] Piano (3x week):\n  - [ ] Scales\n\n## People");
+    expect(countGoals(december, "2026-12")).toEqual({ done: 1, total: 4 });
+    expect(carryOver(december, "2026-12", "unfinished").markdown).toBe("## Misc\n\n- Phone:\n  - [ ] New ~~red~~ case\n\n- [ ] Piano (3x week):\n  - [ ] Scales\n\n## People");
   });
 
   it("keeps checklists that already have checkboxes", () => {

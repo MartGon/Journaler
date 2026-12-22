@@ -8,7 +8,7 @@ import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
 import { dbList } from "../lib/localdb";
 import { Outbox } from "../lib/outbox";
-import { adjacentPage, anchorDay, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
+import { adjacentPage, anchorDay, covers, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
 import { SpellChecker } from "../lib/spell/checker";
 import { useSpellingSettings } from "../lib/spell/settings";
 import type { Unlocked } from "../lib/session";
@@ -20,6 +20,7 @@ import { EntryEditor, GOALS_PLACEHOLDER } from "./EntryEditor";
 import { ExportDialog } from "./ExportDialog";
 import { GoalsNav } from "./GoalsNav";
 import { GoalsPanel } from "./GoalsPanel";
+import { ProgressDialog } from "./ProgressDialog";
 import { ImportDialog } from "./ImportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
@@ -44,6 +45,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   // Bumped when days change behind the editor's back (an import), to reload the open day.
   const [reloads, setReloads] = useState(0);
@@ -217,7 +219,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
         <Calendar day={day} page={date} written={written} details={details} onSelect={go} onViewYear={loadYear} />
-        <GoalsNav page={date} day={day} details={details} onOpen={go} />
+        <GoalsNav page={date} day={day} details={details} onOpen={go} onProgress={() => setProgressOpen(true)} />
         <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
         <div className="sidebar-foot">
           <button type="button" className="sidebar-user" onClick={() => setSettingsOpen(true)}>
@@ -265,6 +267,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         <GoalsPanel
           key={`${weekPage}:${reloads}`}
           page={weekPage}
+          day={day}
           dataKey={session.dataKey}
           username={session.user.username}
           outbox={outbox}
@@ -313,6 +316,17 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             setPrinting(entries);
           }}
           onClose={() => setExportOpen(false)}
+        />
+      )}
+
+      {progressOpen && (
+        <ProgressDialog
+          archive={archive}
+          onOpen={(page) => {
+            setProgressOpen(false);
+            go(page);
+          }}
+          onClose={() => setProgressOpen(false)}
         />
       )}
 
@@ -511,6 +525,7 @@ function EntryView(props: EntryViewProps) {
               onError={onError}
               highlight={highlight}
               placeholder={goals ? GOALS_PLACEHOLDER : undefined}
+              repeats={goals ? { page: date, day: () => (covers(date, today()) ? today() : null) } : undefined}
               label={goals ? names.heading : undefined}
             />
           )}

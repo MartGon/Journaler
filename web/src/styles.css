@@ -720,6 +720,253 @@ h3 {
   gap: 0.5rem;
 }
 
+.goals-nav-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.goals-progress {
+  padding: 0.1rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+}
+
+.goals-progress:hover {
+  background: var(--hover);
+}
+
+.repeat-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: 0.5em;
+  padding-left: 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+  text-decoration: none;
+  vertical-align: 0.1em;
+  user-select: none;
+}
+
+.repeat-counter[data-met] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.repeat-counter button {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.repeat-counter button:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+@media (pointer: coarse) {
+  .repeat-counter button {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
+/* ---------- Progress ---------- */
+.progress-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.segmented {
+  display: inline-flex;
+  margin-right: 0.75rem;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.segmented button {
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.progress-scroll {
+  overflow-x: auto;
+}
+
+.progress-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-table :is(th, td) {
+  min-width: 2.9rem;
+  padding: 0.2rem 0.1rem;
+  text-align: center;
+}
+
+.progress-table thead th {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.progress-table thead th[data-now] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.progress-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 8rem;
+  max-width: 13rem;
+  padding-right: 0.75rem;
+  background: var(--surface);
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.progress-table tbody th .muted {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.progress-bars > * {
+  border-bottom: 1px solid var(--line);
+  vertical-align: bottom;
+}
+
+.progress-table .progress-bars td {
+  padding-bottom: 0;
+}
+
+.progress-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.progress-legend i {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 3px;
+}
+
+.progress-legend i,
+.progress-bar i {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+
+:is(.progress-legend, .progress-bar) i[data-done] {
+  background: var(--accent);
+}
+
+.progress-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 9.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.progress-column:hover .progress-bar {
+  opacity: 0.8;
+}
+
+.progress-column-value {
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+}
+
+.progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 1.375rem;
+}
+
+.progress-bar i {
+  flex: 1 1 0;
+}
+
+.progress-bar i:first-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.progress-table .progress-section th {
+  padding-top: 1.1rem;
+  font-weight: 600;
+}
+
+.progress-cell {
+  display: block;
+  margin: 0 1px;
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.75rem;
+}
+
+.progress-cell[data-state="some"] {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  color: var(--ink);
+}
+
+.progress-cell[data-state="met"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.progress-tip {
+  width: max-content;
+  max-width: 16rem;
+  transform: translate(-50%, calc(-100% - 6px));
+}
+
 /* The formatting buttons get their own row when the page column is too narrow for one. */
 @media (min-width: 861px) and (max-width: 1500px) {
   .app[data-goals] .topbar {

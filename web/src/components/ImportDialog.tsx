@@ -5,7 +5,7 @@ import type { DateOrder } from "../lib/import/dates";
 import { looksLikeGoals, readDocument, splitDays, SUPPORTED, type SourceDocument, type SplitOptions } from "../lib/import/parse";
 import { importDays, journalImportDeps, type ExistingDays, type ImportResult } from "../lib/import/run";
 import type { Outbox } from "../lib/outbox";
-import { countGoals } from "../lib/carryOver";
+import { countGoals } from "../lib/goals";
 import { firstDay, isGoalPage, pageTitle } from "../lib/pages";
 import { Dialog } from "./Dialog";
 
@@ -209,7 +209,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                         <span className="import-date">{pageTitle(day.date)}</span>
                         <span className="import-preview muted">{preview(day.markdown)}</span>
                         <span className="muted small">
-                          {isGoalPage(day.date) ? goalCount(day.markdown) : `${day.words} words`}{day.images.length > 0 && ` · ${day.images.length} img`}
+                          {isGoalPage(day.date) ? goalCount(day.markdown, day.date) : `${day.words} words`}{day.images.length > 0 && ` · ${day.images.length} img`}
                           {written?.has(day.date) && " · has text"}
                           {firstDay(day.date) > now && " · future"}
                         </span>
@@ -254,8 +254,8 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
   );
 }
 
-const goalCount = (markdown: string) => {
-  const { done, total } = countGoals(markdown);
+const goalCount = (markdown: string, page: string) => {
+  const { done, total } = countGoals(markdown, page);
   return `${done}/${total} goals done`;
 };
 

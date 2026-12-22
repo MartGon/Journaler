@@ -6,21 +6,21 @@ const image = (n: number) => `![](journal-image:0000000${n}-0000-4000-8000-00000
 
 describe("day details", () => {
   it("uses the first line as the title", () => {
-    expect(describeDay("## Ana’s *last* lunch\n\nI got up.")).toMatchObject({ title: "Ana’s last lunch", heading: true, pictures: 0 });
-    expect(describeDay("Got up early.\n\n## Evening\n\nDinner")).toMatchObject({ title: "Got up early.", heading: false, pictures: 0 });
+    expect(describeDay("## Ana’s *last* lunch\n\nI got up.", "2026-01-01")).toMatchObject({ title: "Ana’s last lunch", heading: true, pictures: 0 });
+    expect(describeDay("Got up early.\n\n## Evening\n\nDinner", "2026-01-01")).toMatchObject({ title: "Got up early.", heading: false, pictures: 0 });
   });
 
   it("looks past pictures and counts each once", () => {
-    expect(describeDay(`${image(1)}\n\n# Lake\n\n${image(2)} ${image(1)}`)).toMatchObject({ title: "Lake", heading: true, pictures: 2 });
-    expect(describeDay(image(1))).toMatchObject({ title: "", heading: false, pictures: 1 });
+    expect(describeDay(`${image(1)}\n\n# Lake\n\n${image(2)} ${image(1)}`, "2026-01-01")).toMatchObject({ title: "Lake", heading: true, pictures: 2 });
+    expect(describeDay(image(1), "2026-01-01")).toMatchObject({ title: "", heading: false, pictures: 1 });
   });
 
   it("reads goals, without the checkbox in the title", () => {
-    expect(describeDay("- [x] Dentist\n- [ ] Poster")).toEqual({ title: "Dentist", heading: false, pictures: 0, goals: { done: 1, total: 2 } });
+    expect(describeDay("- [x] Dentist\n- [ ] Poster", "2026-01-01")).toEqual({ title: "Dentist", heading: false, pictures: 0, goals: { done: 1, total: 2 } });
   });
 
   it("shortens long first lines at a word", () => {
-    const { title } = describeDay("I got up feeling a bit sleepy, then had breakfast and had some time left to meditate before the daily meeting.");
+    const { title } = describeDay("I got up feeling a bit sleepy, then had breakfast and had some time left to meditate before the daily meeting.", "2026-01-01");
     expect(title.length).toBeLessThanOrEqual(91);
     expect(title).toMatch(/\w…$/);
   });
