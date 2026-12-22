@@ -1,21 +1,25 @@
 import type { Editor } from "@tiptap/react";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type EntrySummary } from "../lib/api";
 import { Archive } from "../lib/archive";
 import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
-import { addDays, fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
+import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
 import { dbList } from "../lib/localdb";
 import { Outbox } from "../lib/outbox";
+import { adjacentPage, anchorDay, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
 import { SpellChecker } from "../lib/spell/checker";
 import { useSpellingSettings } from "../lib/spell/settings";
 import type { Unlocked } from "../lib/session";
 import { useEntry, type SaveState } from "../lib/useEntry";
 import { Calendar } from "./Calendar";
+import { CarryOver } from "./CarryOver";
 import { ConflictDialog } from "./ConflictDialog";
-import { EntryEditor } from "./EntryEditor";
+import { EntryEditor, GOALS_PLACEHOLDER } from "./EntryEditor";
 import { ExportDialog } from "./ExportDialog";
+import { GoalsNav } from "./GoalsNav";
+import { GoalsPanel } from "./GoalsPanel";
 import { ImportDialog } from "./ImportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
@@ -27,6 +31,7 @@ import { Toolbar } from "./Toolbar";
 
 interface Props {
   session: Unlocked;
+  /** The open page: a day, or goals for a week, month or year (see lib/pages.ts). */
   date: string;
   onNavigate: (date: string) => void;
   onKeyChanged: (dataKey: CryptoKey) => void;
@@ -173,9 +178,20 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     else written.add(day);
   }
 
+  // Goal pages keep the day you came from, for the calendar and the other goal links.
+  const lastDayOpen = useRef(today());
+  const day = (lastDayOpen.current = anchorDay(date, lastDayOpen.current));
+  const [goalsOpen, setGoalsOpen] = useState(() => readFlag(GOALS_PANEL));
+  const toggleGoals = (open: boolean) => {
+    setGoalsOpen(open);
+    writeFlag(GOALS_PANEL, open);
+  };
+  const panelOpen = goalsOpen && !isGoalPage(date) && outboxReady;
+  const weekPage = pageFor("week", day);
+
   const signOut = async () => {
     const unsent = outbox.pendingDates().length;
-    if (unsent > 0 && !window.confirm(`${unsent === 1 ? "One day has" : `${unsent} days have`} changes that haven't reached the server yet. Signing out now discards them. Sign out anyway?`)) return;
+    if (unsent > 0 && !window.confirm(`${unsent === 1 ? "One page has" : `${unsent} pages have`} changes that haven't reached the server yet. Signing out now discards them. Sign out anyway?`)) return;
     await outbox.clearLocal();
     onSignOut();
   };
@@ -186,7 +202,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   };
 
   return (
-    <div className="app" data-drawer={drawerOpen || undefined}>
+    <div className="app" data-drawer={drawerOpen || undefined} data-goals={panelOpen || undefined}>
       <aside className="sidebar" aria-label="Journal navigation">
         <div className="sidebar-brand">
           <img src="/icon.svg" alt="" width={26} height={26} />
@@ -200,7 +216,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           <span>Search</span>
           <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        <Calendar selected={date} written={written} details={details} onSelect={go} onViewYear={loadYear} />
+        <Calendar day={day} page={date} written={written} details={details} onSelect={go} onViewYear={loadYear} />
+        <GoalsNav page={date} day={day} details={details} onOpen={go} />
         <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
         <div className="sidebar-foot">
           <button type="button" className="sidebar-user" onClick={() => setSettingsOpen(true)}>
@@ -217,7 +234,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
       </aside>
       <div className="scrim" onClick={() => setDrawerOpen(false)} />
 
-      {/* Keyed by date: each day gets fresh editor state and its own autosave queue. */}
+      {/* Keyed by date: each page gets fresh editor state and its own autosave queue. */}
       {outboxReady ? (
       <EntryView
         key={`${date}:${reloads}`}
@@ -226,6 +243,9 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         username={session.user.username}
         outbox={outbox}
         dayDetails={dayDetails}
+        archive={archive}
+        goalsOpen={goalsOpen}
+        onToggleGoals={toggleGoals}
         imageStore={imageStore}
         spellChecker={spellChecker}
         onAddWord={addWord}
@@ -239,6 +259,24 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
       />
       ) : (
         <main className="main" aria-busy="true" />
+      )}
+
+      {panelOpen && (
+        <GoalsPanel
+          key={weekPage}
+          page={weekPage}
+          dataKey={session.dataKey}
+          username={session.user.username}
+          outbox={outbox}
+          archive={archive}
+          dayDetails={dayDetails}
+          imageStore={imageStore}
+          spellChecker={spellChecker}
+          onAddWord={addWord}
+          onError={setNotice}
+          onOpen={go}
+          onClose={() => toggleGoals(false)}
+        />
       )}
 
       {notice && (
@@ -323,12 +361,33 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   );
 }
 
+/** A preference of this device, not of the account. */
+const GOALS_PANEL = "journaler:goals-panel";
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false; // storage disabled
+  }
+}
+function writeFlag(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // Storage disabled: it just isn't remembered.
+  }
+}
+
 interface EntryViewProps {
   date: string;
   dataKey: CryptoKey;
   username: string;
   outbox: Outbox;
   dayDetails: DayDetailsStore;
+  archive: Archive;
+  /** Whether the week's goals show beside the day. */
+  goalsOpen: boolean;
+  onToggleGoals: (open: boolean) => void;
   imageStore: ImageStore;
   spellChecker: SpellChecker;
   onAddWord: (word: string) => void;
@@ -341,8 +400,15 @@ interface EntryViewProps {
   onClearHighlight: () => void;
 }
 
+const PAGE_NAMES: Record<PageKind, { heading: string; previous: string; next: string; current: string }> = {
+  day: { heading: "", previous: "Previous day", next: "Next day", current: "Today" },
+  week: { heading: "Week goals", previous: "Previous week", next: "Next week", current: "This week" },
+  month: { heading: "Month goals", previous: "Previous month", next: "Next month", current: "This month" },
+  year: { heading: "Year goals", previous: "Previous year", next: "Next year", current: "This year" },
+};
+
 function EntryView(props: EntryViewProps) {
-  const { date, dataKey, username, outbox, dayDetails, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
+  const { date, dataKey, username, outbox, dayDetails, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
   // What was just loaded may be newer than what the calendar knows (written on another device).
@@ -350,19 +416,19 @@ function EntryView(props: EntryViewProps) {
   useEffect(() => {
     if (loaded !== null) dayDetails.set(date, loaded);
   }, [dayDetails, date, loaded]);
-  const now = today();
-  const weekday = fromIsoDate(date).toLocaleDateString(undefined, { weekday: "long" });
-  const full = longDate(date);
-  // Show "14 December 2026" under a "Monday" kicker, whatever order the locale uses.
-  const rest = full.replace(weekday, "").replace(/^[\s,]+|[\s,]+$/g, "");
+  const kind = pageKind(date);
+  const goals = isGoalPage(date);
+  const names = PAGE_NAMES[kind];
+  const now = pageFor(kind, today());
+  const { kicker, title } = goals ? { kicker: names.heading, title: periodTitle(date) } : dayHeading(date);
 
-  // Alt+↑ / Alt+↓ move between days without leaving the keyboard.
+  // Alt+↑ / Alt+↓ move between days (or weeks, months, years) without leaving the keyboard.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault();
-        onNavigate(addDays(date, e.key === "ArrowUp" ? -1 : 1));
+        onNavigate(adjacentPage(date, e.key === "ArrowUp" ? -1 : 1));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -376,18 +442,30 @@ function EntryView(props: EntryViewProps) {
           <Icon name="menu" />
         </button>
         <div className="day-nav">
-          <button type="button" className="icon-button" aria-label="Previous day" title="Previous day (Alt+↑)" onClick={() => onNavigate(addDays(date, -1))}>
+          <button type="button" className="icon-button" aria-label={names.previous} title={`${names.previous} (Alt+↑)`} onClick={() => onNavigate(adjacentPage(date, -1))}>
             <Icon name="left" />
           </button>
-          <button type="button" className="icon-button" aria-label="Next day" title="Next day (Alt+↓)" onClick={() => onNavigate(addDays(date, 1))}>
+          <button type="button" className="icon-button" aria-label={names.next} title={`${names.next} (Alt+↓)`} onClick={() => onNavigate(adjacentPage(date, 1))}>
             <Icon name="right" />
           </button>
           <button type="button" className="button small" disabled={date === now} onClick={() => onNavigate(now)}>
-            Today
+            {names.current}
           </button>
         </div>
         <Toolbar editor={load.status === "ready" ? editor : null} imageStore={imageStore} onError={onError} />
         <SaveStatus state={saveState} error={saveError} onRetry={() => void retry()} />
+        {!goals && (
+          <button
+            type="button"
+            className="icon-button goals-toggle"
+            aria-label="Week goals beside the page"
+            title="Week goals"
+            aria-pressed={goalsOpen}
+            onClick={() => onToggleGoals(!goalsOpen)}
+          >
+            <Icon name="goals" />
+          </button>
+        )}
         <button type="button" className="icon-button" aria-label="History" title="History" onClick={() => setHistoryOpen(true)}>
           <Icon name="history" />
         </button>
@@ -396,9 +474,9 @@ function EntryView(props: EntryViewProps) {
       <div className="scroller">
         <article className="page">
           <header className="page-head">
-            <p className="page-weekday">{weekday}</p>
-            <h1 className="page-date">{rest || full}</h1>
-            {date > now && <p className="muted small">This day is in the future.</p>}
+            <p className="page-weekday">{kicker}</p>
+            <h1 className="page-date">{title}</h1>
+            {!goals && date > now && <p className="muted small">This day is in the future.</p>}
             {load.status === "ready" && load.offlineCopy && (
               <p className="muted small">You're offline. This is the copy saved on this device; edits will sync when you reconnect.</p>
             )}
@@ -420,6 +498,7 @@ function EntryView(props: EntryViewProps) {
               {load.message}
             </p>
           )}
+          {load.status === "ready" && goals && <CarryOver page={date} editor={editor} archive={archive} />}
           {load.status === "ready" && (
             <EntryEditor
               key={load.generation}
@@ -431,6 +510,8 @@ function EntryView(props: EntryViewProps) {
               onEditor={onEditor}
               onError={onError}
               highlight={highlight}
+              placeholder={goals ? GOALS_PLACEHOLDER : undefined}
+              label={goals ? names.heading : undefined}
             />
           )}
         </article>
@@ -440,6 +521,13 @@ function EntryView(props: EntryViewProps) {
       {historyOpen && <HistoryDialog date={date} dataKey={dataKey} imageStore={imageStore} onRestore={restore} onClose={() => setHistoryOpen(false)} />}
     </main>
   );
+}
+
+/** "14 December 2026" under a "Monday" kicker, whatever order the locale uses. */
+function dayHeading(date: string): { kicker: string; title: string } {
+  const kicker = fromIsoDate(date).toLocaleDateString(undefined, { weekday: "long" });
+  const full = longDate(date);
+  return { kicker, title: full.replace(kicker, "").replace(/^[\s,]+|[\s,]+$/g, "") || full };
 }
 
 function SaveStatus({ state, error, onRetry }: { state: SaveState; error: string | null; onRetry: () => void }) {

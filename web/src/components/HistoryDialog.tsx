@@ -2,8 +2,9 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { decryptEntry } from "../lib/crypto";
-import { longDate, relativeTime } from "../lib/dates";
+import { relativeTime } from "../lib/dates";
 import type { ImageStore } from "../lib/images";
+import { pageTitle } from "../lib/pages";
 import { Dialog } from "./Dialog";
 import { journalExtensions } from "./EntryEditor";
 
@@ -29,7 +30,7 @@ const timeRange = (r: Revision) => {
 };
 
 /**
- * Past versions of a day. Saves within ten minutes of each other share one revision,
+ * Past versions of a page. Saves within ten minutes of each other share one revision,
  * so each item is roughly one writing session.
  */
 export function HistoryDialog({ date, dataKey, imageStore, onRestore, onClose }: Props) {
@@ -65,14 +66,14 @@ export function HistoryDialog({ date, dataKey, imageStore, onRestore, onClose }:
   const latestId = revisions?.[0]?.id;
 
   return (
-    <Dialog title={`History · ${longDate(date)}`} onClose={onClose} wide>
+    <Dialog title={`History · ${pageTitle(date)}`} onClose={onClose} wide>
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
       {revisions === null && !error && <p className="muted">Loading history…</p>}
-      {revisions?.length === 0 && <p className="muted">No saved versions of this day yet.</p>}
+      {revisions?.length === 0 && <p className="muted">No saved versions of this page yet.</p>}
       {revisions && revisions.length > 0 && (
         <div className="history">
           <ul className="history-list" aria-label="Versions">

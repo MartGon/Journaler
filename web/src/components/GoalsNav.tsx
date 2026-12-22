@@ -1,0 +1,52 @@
+import type { DayDetails } from "../lib/dayDetails";
+import { pageFor, periodTitle, shortTitle, type GoalKind } from "../lib/pages";
+
+const KINDS: { kind: GoalKind; label: string }[] = [
+  { kind: "week", label: "Week" },
+  { kind: "month", label: "Month" },
+  { kind: "year", label: "Year" },
+];
+
+interface Props {
+  /** The open page. */
+  page: string;
+  /** The goal pages covering this day are offered. */
+  day: string;
+  details: ReadonlyMap<string, DayDetails>;
+  onOpen: (page: string) => void;
+}
+
+/** Links to the week's, month's and year's goals, with how many are done. */
+export function GoalsNav({ page, day, details, onOpen }: Props) {
+  return (
+    <nav className="goals-nav" aria-label="Goals">
+      <h2 className="sidebar-label">Goals</h2>
+      <ul>
+        {KINDS.map(({ kind, label }) => {
+          const target = pageFor(kind, day);
+          const goals = details.get(target)?.goals;
+          const count = goals && goals.total > 0 ? goals : null;
+          return (
+            <li key={kind}>
+              <button
+                type="button"
+                className="goals-link"
+                aria-current={target === page ? "page" : undefined}
+                aria-label={`${label} goals, ${periodTitle(target)}${count ? `, ${count.done} of ${count.total} done` : ""}`}
+                onClick={() => onOpen(target)}
+              >
+                <span className="goals-kind">{label}</span>
+                <span className="goals-period">{shortTitle(target)}</span>
+                {count && (
+                  <span className="goals-count" data-complete={count.done === count.total || undefined}>
+                    {count.done}/{count.total}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Archive, ArchiveSnapshot } from "../lib/archive";
-import { longDate } from "../lib/dates";
 import { download, exportMarkdown, serverImageLoader, type ExportEntry } from "../lib/exporter";
+import { isGoalPage, pageTitle } from "../lib/pages";
 import { Dialog } from "./Dialog";
 
 type Scope = "day" | "year" | "all";
@@ -33,7 +33,7 @@ export function ExportDialog({ archive, date, dataKey, onPrint, onClose }: Props
       .then((s) => {
         if (!live) return;
         setSnapshot(s);
-        setStatus(s.offline ? "Offline: only days saved on this device can be exported." : null);
+        setStatus(s.offline ? "Offline: only pages saved on this device can be exported." : null);
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -54,14 +54,14 @@ export function ExportDialog({ archive, date, dataKey, onPrint, onClose }: Props
   const selected = useMemo(() => {
     const entries = snapshot?.entries ?? [];
     if (scope === "day") return entries.filter((e) => e.date === date);
-    if (scope === "year") return entries.filter((e) => e.date.startsWith(`${year}-`));
+    if (scope === "year") return entries.filter((e) => e.date.slice(0, 4) === String(year));
     return entries;
   }, [snapshot, scope, year, date]);
 
   const run = async () => {
     setError(null);
     if (selected.length === 0) {
-      setError(scope === "day" ? "Nothing is written on this day yet." : "There are no entries to export.");
+      setError(scope === "day" ? "Nothing is written on this page yet." : "There are no entries to export.");
       return;
     }
     if (format === "pdf") {
@@ -70,14 +70,14 @@ export function ExportDialog({ archive, date, dataKey, onPrint, onClose }: Props
     }
     setBusy(true);
     try {
-      const name = scope === "day" ? `journal-${date}` : scope === "year" ? `journal-${year}` : "journal";
+      const name = scope === "day" ? `${isGoalPage(date) ? "goals" : "journal"}-${date}` : scope === "year" ? `journal-${year}` : "journal";
       const result = await exportMarkdown(selected, name, {
         images: images ? serverImageLoader(dataKey) : null,
         onProgress: (done, total) => total > 0 && setStatus(`Decrypting images… ${done} of ${total}`),
       });
       download(result.blob, result.filename);
       setStatus(
-        `Downloaded ${result.filename} (${selected.length} ${selected.length === 1 ? "day" : "days"}).` +
+        `Downloaded ${result.filename} (${selected.length} ${selected.length === 1 ? "page" : "pages"}).` +
           (result.failedImages ? ` ${result.failedImages} ${result.failedImages === 1 ? "image" : "images"} couldn't be downloaded.` : ""),
       );
     } catch (e) {
@@ -95,7 +95,7 @@ export function ExportDialog({ archive, date, dataKey, onPrint, onClose }: Props
           <legend>What</legend>
           <label className="check">
             <input type="radio" name="scope" checked={scope === "day"} onChange={() => setScope("day")} />
-            <span>{longDate(date)}</span>
+            <span>{pageTitle(date)}</span>
           </label>
           <label className="check">
             <input type="radio" name="scope" checked={scope === "year"} onChange={() => setScope("year")} />
@@ -121,14 +121,14 @@ export function ExportDialog({ archive, date, dataKey, onPrint, onClose }: Props
             <input type="radio" name="format" checked={format === "markdown"} onChange={() => setFormat("markdown")} />
             <span>
               Markdown
-              <span className="muted small block">One file per day, in a .zip with the images. Opens in any Markdown editor.</span>
+              <span className="muted small block">One file per day or goal page, in a .zip with the images. Opens in any Markdown editor.</span>
             </span>
           </label>
           <label className="check">
             <input type="radio" name="format" checked={format === "pdf"} onChange={() => setFormat("pdf")} />
             <span>
               PDF
-              <span className="muted small block">Opens the print dialog: choose “Save as PDF”. One page per day.</span>
+              <span className="muted small block">Opens the print dialog: choose “Save as PDF”. Each day or goal page starts on a new sheet.</span>
             </span>
           </label>
         </fieldset>

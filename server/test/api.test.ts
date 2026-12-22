@@ -208,6 +208,18 @@ describe("entries", () => {
     assert.equal((await t.call("POST", "/entries/revisions/batch", { ids: ["x"] })).status, 400);
   });
 
+  it("stores goal pages per week, month and year, apart from the days", async () => {
+    const pages = ["2026", "2026-12", "2026-12-14", "2026-W53"];
+    for (const page of pages) assert.equal((await t.call("PUT", `/entries/${page}`, { baseVersion: 0, ciphertext: b64(64) })).status, 200);
+    assert.deepEqual((await t.call("GET", "/entries/index")).json.entries.map((e: any) => e.date).sort(), pages);
+    assert.deepEqual((await t.call("GET", "/entries?year=2026")).json.entries.map((e: any) => e.date), ["2026-12-14"]);
+    assert.equal((await t.call("POST", "/entries/batch", { dates: pages })).json.entries.length, 4);
+    // 2025 has 52 ISO weeks.
+    for (const bad of ["2026-13", "2026-00", "2025-W53", "2026-W00", "2026-W1", "26", "goals"]) {
+      assert.equal((await t.call("PUT", `/entries/${bad}`, { baseVersion: 0, ciphertext: b64(64) })).status, 400, bad);
+    }
+  });
+
   it("validates dates and payloads", async () => {
     assert.equal((await t.call("PUT", "/entries/2026-02-30", { baseVersion: 0, ciphertext: b64(64) })).status, 400);
     assert.equal((await t.call("PUT", "/entries/2026-02-28", { baseVersion: 0, ciphertext: "not base64!" })).status, 400);

@@ -3,8 +3,9 @@ import { AuthScreen } from "./components/AuthScreen";
 import { Journal } from "./components/Journal";
 import { useSyncExternalStore } from "react";
 import { api, isUnreachable, setSessionLostHandler, type User } from "./lib/api";
-import { isIsoDate, today } from "./lib/dates";
+import { today } from "./lib/dates";
 import { recallKey, rememberedAccount } from "./lib/keystore";
+import { isPage } from "./lib/pages";
 import { applyUpdate, subscribeUpdate, updateAvailable } from "./lib/pwa";
 import { logout, type Unlocked } from "./lib/session";
 
@@ -15,10 +16,10 @@ type Phase =
   | { name: "locked"; user: User }
   | { name: "ready"; session: Unlocked };
 
-/** The open day lives in the URL path, e.g. /2026-12-14, so reloads and back/forward work. */
+/** The open page lives in the URL path, e.g. /2026-12-14 or /2026-W51 (a week's goals), so reloads and back/forward work. */
 function dateFromPath(): string | null {
   const segment = window.location.pathname.slice(1);
-  return isIsoDate(segment) ? segment : null;
+  return isPage(segment) ? segment : null;
 }
 
 function useRouteDate(): [string, (date: string) => void] {

@@ -5,7 +5,7 @@ import { Dialog } from "./Dialog";
 export function ConflictDialog({ conflict, onResolve }: { conflict: Conflict; onResolve: (choice: "mine" | "theirs") => void }) {
   const { theirs } = conflict;
   return (
-    <Dialog title="This day was changed on another device" wide>
+    <Dialog title="This page was changed on another device" wide>
       <p className="muted">
         {theirs
           ? `Another device saved this entry ${relativeTime(theirs.updatedAt)}, while you were editing here. Choose which version to keep. The other one stays in the revision history.`

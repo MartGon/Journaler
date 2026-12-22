@@ -2,8 +2,8 @@ import { Editor } from "@tiptap/core";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ExportEntry } from "../lib/exporter";
-import { longDate } from "../lib/dates";
 import { parseImageSrc, type ImageStore } from "../lib/images";
+import { comparePages, pageTitle } from "../lib/pages";
 import { journalExtensions } from "./EntryEditor";
 import { SRC_ATTRIBUTE } from "./JournalImage";
 
@@ -36,7 +36,7 @@ interface Props {
  */
 export function PrintView({ entries, imageStore, onProgress, onDone }: Props) {
   const root = useRef<HTMLDivElement>(null);
-  const [pages] = useState(() => renderEntriesHtml([...entries].sort((a, b) => (a.date < b.date ? -1 : 1))));
+  const [pages] = useState(() => renderEntriesHtml([...entries].sort((a, b) => comparePages(a.date, b.date))));
 
   useEffect(() => {
     let live = true;
@@ -83,7 +83,7 @@ export function PrintView({ entries, imageStore, onProgress, onDone }: Props) {
       {pages.map(({ date, html }) => (
         <section key={date} className="print-day">
           <header className="page-head">
-            <h1 className="page-date">{longDate(date)}</h1>
+            <h1 className="page-date">{pageTitle(date)}</h1>
           </header>
           {/* HTML produced by the editor's schema serializer from our own entries. */}
           <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />

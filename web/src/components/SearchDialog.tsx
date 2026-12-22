@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Archive, ArchiveSnapshot } from "../lib/archive";
-import { longDate } from "../lib/dates";
+import { pageTitle } from "../lib/pages";
 import { parseQuery, searchEntries, type SearchHit } from "../lib/search";
 import { Dialog } from "./Dialog";
 
@@ -78,11 +78,11 @@ export function SearchDialog({ archive, initialQuery, onOpen, onClose }: Props) 
             (!snapshot
               ? "Loading…"
               : !trimmed
-                ? `${snapshot.entries.length} ${snapshot.entries.length === 1 ? "day" : "days"} written. Accents and case don't matter; quote a phrase to match it exactly.`
+                ? `${snapshot.entries.length} ${snapshot.entries.length === 1 ? "page" : "pages"} written. Accents and case don't matter; quote a phrase to match it exactly.`
                 : hits.length === 0
                   ? "No matches."
-                  : `${total} ${total === 1 ? "match" : "matches"} in ${hits.length} ${hits.length === 1 ? "day" : "days"}${hits.length > SHOWN ? `, showing the newest ${SHOWN}` : ""}.`)}
-          {snapshot?.offline && " Offline: searching only the days saved on this device."}
+                  : `${total} ${total === 1 ? "match" : "matches"} in ${hits.length} ${hits.length === 1 ? "page" : "pages"}${hits.length > SHOWN ? `, showing the newest ${SHOWN}` : ""}.`)}
+          {snapshot?.offline && " Offline: searching only the pages saved on this device."}
         </p>
         {hits.length > 0 && (
           <ul className="search-results" id="search-results" ref={list} role="listbox" aria-label="Results">
@@ -90,7 +90,7 @@ export function SearchDialog({ archive, initialQuery, onOpen, onClose }: Props) 
               <li key={hit.date} role="option" aria-selected={index === active} data-index={index}>
                 <button type="button" className="search-hit-item" tabIndex={-1} onMouseMove={() => setActive(index)} onClick={() => open(hit)}>
                   <span className="search-hit-date">
-                    {longDate(hit.date)}
+                    {pageTitle(hit.date)}
                     {hit.count > 1 && <span className="muted small"> · {hit.count} matches</span>}
                   </span>
                   <Snippet hit={hit} />

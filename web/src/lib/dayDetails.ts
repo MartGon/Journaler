@@ -1,10 +1,11 @@
 import type { Archive } from "./archive";
+import { countGoals } from "./carryOver";
 import { mentionedImages } from "./imageCleanup";
 import { plainText } from "./search";
 
 /*
- * What the calendar shows about each day besides its date: a title and whether it has
- * pictures. The server can't read entries, so this is worked out in the browser, first
+ * What the sidebar shows about each page: for the calendar, a title and whether the day
+ * has pictures; for goal pages, how many goals are done. The server can't read entries, so this is worked out in the browser, first
  * from the archive (every day, decrypted) and then from edits as they're made.
  */
 
@@ -14,6 +15,7 @@ export interface DayDetails {
   /** Whether the title is a heading, rather than the start of the text. */
   heading: boolean;
   pictures: number;
+  goals: { done: number; total: number };
 }
 
 const MAX_TITLE = 90;
@@ -25,6 +27,7 @@ export function describeDay(markdown: string): DayDetails {
     title: truncate(first.trim()),
     heading: /^\s*#{1,6}[ \t]+\S/.test(withoutImages),
     pictures: new Set(mentionedImages(markdown)).size,
+    goals: countGoals(markdown),
   };
 }
 
@@ -56,7 +59,7 @@ export class DayDetailsStore {
     } else {
       const details = describeDay(markdown);
       const before = next.get(date);
-      if (before && before.title === details.title && before.heading === details.heading && before.pictures === details.pictures) return;
+      if (JSON.stringify(before) === JSON.stringify(details)) return;
       next.set(date, details);
     }
     this.update(next);

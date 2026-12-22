@@ -68,6 +68,15 @@ export function useEntry(date: string, dataKey: CryptoKey, username: string, out
     let cancelled = false;
     setLoad({ status: "loading" });
     (async () => {
+      // An unsent edit is the newest text there is. It may still be on its way into the
+      // outbox when the same page was open elsewhere a moment ago (goals beside a day).
+      await outbox.settled(date);
+      const unsent = await outbox.draftMarkdown(date);
+      if (unsent !== null) {
+        if (!cancelled) adopt(unsent);
+        void outbox.push(date);
+        return;
+      }
       let markdown = "";
       let offlineCopy = false;
       try {
@@ -83,16 +92,12 @@ export function useEntry(date: string, dataKey: CryptoKey, username: string, out
         if (!isUnreachable(error)) throw error;
         // Offline: fall back to this device's copy.
         const cached = await cachedEntry(username, date);
-        if (!cached && !outbox.hasDraft(date)) throw new Error("You're offline and this day hasn't been opened on this device before.");
-        if (cached) {
-          outbox.setServerVersion(date, cached.version);
-          markdown = await decrypt(cached);
-        }
+        if (!cached) throw new Error("You're offline and this page hasn't been stored on this device before.");
+        outbox.setServerVersion(date, cached.version);
+        markdown = await decrypt(cached);
         offlineCopy = true;
       }
-      const draft = await outbox.draftMarkdown(date);
-      if (!cancelled) adopt(draft ?? markdown, offlineCopy && draft === null);
-      if (draft !== null) void outbox.push(date);
+      if (!cancelled) adopt(markdown, offlineCopy);
     })().catch((error: unknown) => {
       if (!cancelled) setLoad({ status: "error", message: error instanceof Error ? error.message : String(error) });
     });

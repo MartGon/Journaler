@@ -7,6 +7,7 @@ const paths = {
   italic: "M10 5h8M6 19h8M14 5l-4 14",
   bullets: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
   numbers: "M10 6h10M10 12h10M10 18h10M4 4h1.5v4M4 8h3M4 14.5a1.5 1.5 0 1 1 2.6 1L4 18.5h3",
+  checklist: "m4 6.5 1.5 1.5L8 5M4 16.5 5.5 18 8 15M12 7h8M12 17h8",
   quote: "M6 17h3l2-4V7H5v6h3M14 17h3l2-4V7h-6v6h3",
   undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
   redo: "m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13",
@@ -25,6 +26,7 @@ const paths = {
   today: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M11 14h2v2h-2z",
   search: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4.2-4.2",
   upload: "M12 21V9M7 14l5-5 5 5M5 3h14",
+  goals: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 12h.01",
   history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   image: "M4 5h16v14H4zM4 16l4.5-4.5 4 4 2.5-2.5L20 17M15.5 9.5h.01",
 } as const;

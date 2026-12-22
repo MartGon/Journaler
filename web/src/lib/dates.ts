@@ -26,7 +26,7 @@ export function addDays(iso: string, days: number): string {
 
 export const yearOf = (iso: string) => Number(iso.slice(0, 4));
 
-const locale = () => (typeof navigator === "undefined" ? "en" : navigator.language);
+export const locale = () => (typeof navigator === "undefined" ? "en" : navigator.language);
 
 export function longDate(iso: string): string {
   return fromIsoDate(iso).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });

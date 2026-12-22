@@ -2,10 +2,11 @@ import { strToU8, zipSync, type Zippable } from "fflate";
 import { api } from "./api";
 import { decryptImage } from "./crypto";
 import { IMAGE_SCHEME, parseImageSrc } from "./images";
+import { comparePages, isGoalPage, pageKind } from "./pages";
 
 /*
  * Export to plain Markdown: one file per day (`2026/2026-12-14.md`) with the date in
- * YAML front matter, and images decrypted next to them so the files open in any
+ * YAML front matter, goal pages in `goals/` (`goals/2026-W51.md`), and images decrypted next to them so the files open in any
  * Markdown editor. The export is decrypted: it's the readable copy of your journal.
  */
 
@@ -38,7 +39,7 @@ export async function exportMarkdown(
   name: string,
   options: { images: ImageLoader | null; onProgress?: (done: number, total: number) => void },
 ): Promise<MarkdownExport> {
-  const ordered = [...entries].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const ordered = [...entries].sort((a, b) => comparePages(a.date, b.date));
   const ids = options.images ? [...new Set(ordered.flatMap((e) => imageIds(e.markdown)))] : [];
   const files: Zippable = {};
   const saved = new Map<string, string>(); // image id -> path inside the archive
@@ -63,16 +64,16 @@ export async function exportMarkdown(
       const path = saved.get(parseImageSrc(src)?.id ?? "");
       return path ? `![${alt}](${imagePrefix}${path})` : whole;
     });
-    return `---\ndate: ${entry.date}\n---\n\n${body.trim()}\n`;
+    return `---\n${isGoalPage(entry.date) ? pageKind(entry.date) : "date"}: ${entry.date}\n---\n\n${body.trim()}\n`;
   };
 
   // A single day without images needs no archive.
   if (ordered.length === 1 && saved.size === 0) {
     const entry = ordered[0]!;
-    return { blob: new Blob([document(entry, "")], { type: "text/markdown;charset=utf-8" }), filename: `journal-${entry.date}.md`, failedImages };
+    return { blob: new Blob([document(entry, "")], { type: "text/markdown;charset=utf-8" }), filename: `${name}.md`, failedImages };
   }
 
-  for (const entry of ordered) files[`${entry.date.slice(0, 4)}/${entry.date}.md`] = strToU8(document(entry, "../"));
+  for (const entry of ordered) files[`${isGoalPage(entry.date) ? "goals" : entry.date.slice(0, 4)}/${entry.date}.md`] = strToU8(document(entry, "../"));
   const zip = zipSync({ [name]: files }, { level: 6 });
   return { blob: new Blob([zip], { type: "application/zip" }), filename: `${name}.zip`, failedImages };
 }

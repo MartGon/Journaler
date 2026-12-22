@@ -5,8 +5,9 @@ import { decodeBase64 } from "./security.ts";
 import type { AppDeps, AppEnv } from "./types.ts";
 
 /*
- * Journal entries: one encrypted document per day. The server sees dates, versions
- * and timestamps only. Saves use optimistic concurrency: the client sends the version
+ * Journal pages: one encrypted document per day, plus goal pages per week, month and
+ * year. Each is identified by its period ("date" below): 2026-12-14, 2026-W51, 2026-12
+ * or 2026. The server sees these, versions and timestamps only. Saves use optimistic concurrency: the client sends the version
  * it edited, and a stale version gets 409 with the current one so the client can
  * ask the user which to keep.
  */
@@ -24,7 +25,22 @@ interface EntryRow {
   updated_at: number;
 }
 
-export function isValidDate(value: string): boolean {
+/** A day (2026-12-14), ISO week (2026-W51), month (2026-12) or year (2026). */
+export function isValidPage(value: string): boolean {
+  if (/^\d{4}$/.test(value)) return true;
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return true;
+  const week = value.match(/^(\d{4})-W(\d{2})$/);
+  if (week) return Number(week[2]) >= 1 && Number(week[2]) <= weeksInYear(Number(week[1]));
+  return isValidDate(value);
+}
+
+/** 53 when the ISO year starts or ends on a Thursday, otherwise 52. */
+function weeksInYear(year: number): number {
+  const weekday = (month: number, day: number) => new Date(Date.UTC(year, month, day)).getUTCDay();
+  return weekday(0, 1) === 4 || weekday(11, 31) === 4 ? 53 : 52;
+}
+
+function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split("-").map(Number) as [number, number, number];
   const date = new Date(Date.UTC(y, m - 1, d));
@@ -43,11 +59,12 @@ export function entryRoutes({ db }: AppDeps) {
   const app = new Hono<AppEnv>();
 
   const listYear = db.prepare(
-    "SELECT date, version, updated_at FROM entries WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date",
+    "SELECT date, version, updated_at FROM entries WHERE user_id = ? AND date >= ? AND date <= ? AND length(date) = 10 ORDER BY date",
   );
   const getEntry = db.prepare("SELECT * FROM entries WHERE user_id = ? AND date = ?");
   const latestRevision = db.prepare("SELECT id, created_at FROM revisions WHERE user_id = ? AND date = ? ORDER BY id DESC LIMIT 1");
 
+  // The days written in a year (goal pages are left out).
   app.get("/", (c) => {
     const year = c.req.query("year") ?? "";
     if (!/^\d{4}$/.test(year)) return c.json({ error: "Expected ?year=YYYY." }, 400);
@@ -80,7 +97,7 @@ export function entryRoutes({ db }: AppDeps) {
     return c.json({ revisions });
   });
 
-  // Every day with an entry, all years. Clients compare versions with their local copies.
+  // Every page with content, all years. Clients compare versions with their local copies.
   app.get("/index", (c) => {
     const rows = db.prepare("SELECT date, version, updated_at FROM entries WHERE user_id = ? ORDER BY date").all(c.get("userId")) as Pick<
       EntryRow,
@@ -93,7 +110,7 @@ export function entryRoutes({ db }: AppDeps) {
   app.post("/batch", async (c) => {
     const input = await body(c);
     const dates = input.dates;
-    if (!Array.isArray(dates) || dates.length > MAX_BATCH || !dates.every((d) => typeof d === "string" && isValidDate(d))) {
+    if (!Array.isArray(dates) || dates.length > MAX_BATCH || !dates.every((d) => typeof d === "string" && isValidPage(d))) {
       return c.json({ error: `Expected { dates } with at most ${MAX_BATCH} valid dates.` }, 400);
     }
     const userId = c.get("userId");
@@ -106,14 +123,14 @@ export function entryRoutes({ db }: AppDeps) {
 
   app.get("/:date", (c) => {
     const date = c.req.param("date");
-    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    if (!isValidPage(date)) return c.json({ error: "Invalid date." }, 400);
     const row = getEntry.get(c.get("userId"), date) as EntryRow | undefined;
     return row ? c.json({ entry: toJson(row) }) : c.json({ error: "No entry for this day." }, 404);
   });
 
   app.put("/:date", async (c) => {
     const date = c.req.param("date");
-    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    if (!isValidPage(date)) return c.json({ error: "Invalid date." }, 400);
     const input = await body(c);
     const baseVersion = input.baseVersion;
     const ciphertext = decodeBase64(input.ciphertext, { min: 28, max: MAX_CIPHERTEXT });
@@ -158,7 +175,7 @@ export function entryRoutes({ db }: AppDeps) {
 
   app.delete("/:date", (c) => {
     const date = c.req.param("date");
-    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    if (!isValidPage(date)) return c.json({ error: "Invalid date." }, 400);
     const baseVersion = Number(c.req.query("baseVersion"));
     if (!Number.isInteger(baseVersion)) return c.json({ error: "Expected ?baseVersion=N." }, 400);
     const userId = c.get("userId");
@@ -176,7 +193,7 @@ export function entryRoutes({ db }: AppDeps) {
 
   app.get("/:date/revisions", (c) => {
     const date = c.req.param("date");
-    if (!isValidDate(date)) return c.json({ error: "Invalid date." }, 400);
+    if (!isValidPage(date)) return c.json({ error: "Invalid date." }, 400);
     const rows = db
       .prepare("SELECT id, version, created_at, updated_at FROM revisions WHERE user_id = ? AND date = ? ORDER BY id DESC")
       .all(c.get("userId"), date) as { id: number; version: number; created_at: number; updated_at: number }[];
@@ -186,7 +203,7 @@ export function entryRoutes({ db }: AppDeps) {
   app.get("/:date/revisions/:id", (c) => {
     const date = c.req.param("date");
     const id = Number(c.req.param("id"));
-    if (!isValidDate(date) || !Number.isInteger(id)) return c.json({ error: "Invalid revision." }, 400);
+    if (!isValidPage(date) || !Number.isInteger(id)) return c.json({ error: "Invalid revision." }, 400);
     const row = db
       .prepare("SELECT id, version, ciphertext, updated_at FROM revisions WHERE user_id = ? AND date = ? AND id = ?")
       .get(c.get("userId"), date, id) as { id: number; version: number; ciphertext: Uint8Array; updated_at: number } | undefined;

@@ -1,4 +1,5 @@
 import { Markdown } from "@tiptap/markdown";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -9,6 +10,8 @@ import { JournalImage, imageFiles, insertImages } from "./JournalImage";
 import { SearchHighlight } from "./SearchHighlight";
 import { SpellCheck, misspellingAt } from "./SpellCheck";
 import { SpellMenu, type SpellMenuTarget } from "./SpellMenu";
+
+export const GOALS_PLACEHOLDER = "Write your goals. Type [ ] and a space for a checkbox.";
 
 export interface Heading {
   level: number;
@@ -31,7 +34,7 @@ export function readHeadings(editor: Editor): Heading[] {
 }
 
 /** Everything an entry document can contain. Shared with tests, so Markdown round-trips are checked against the real schema. */
-export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null) {
+export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null, placeholder = "Start writing…") {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
@@ -39,9 +42,11 @@ export function journalExtensions(imageStore: ImageStore | null, spellChecker: S
       underline: false,
       link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
     }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
     JournalImage.configure({ store: imageStore }),
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
-    Placeholder.configure({ placeholder: "Start writing…" }),
+    Placeholder.configure({ placeholder }),
     SpellCheck.configure({ checker: spellChecker }),
     SearchHighlight,
   ];
@@ -57,22 +62,26 @@ interface Props {
   onError: (message: string) => void;
   /** Search terms to highlight (folded), e.g. after opening a search result. */
   highlight?: string[];
+  /** Shown while the page is empty. */
+  placeholder?: string;
+  /** Names the text box for screen readers. */
+  label?: string;
 }
 
 /** The writing surface. Content is Markdown in and out; the user edits rich text. */
-export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight }: Props) {
+export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight, placeholder, label = "Journal entry" }: Props) {
   // Paste/drop handlers are fixed when the editor is created; route them through a ref.
   const addFiles = useRef<(files: File[], pos?: number) => void>(() => {});
   const [menu, setMenu] = useState<SpellMenuTarget | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
   const editor = useEditor({
-    extensions: journalExtensions(imageStore, spellChecker),
+    extensions: journalExtensions(imageStore, spellChecker, placeholder),
     content: initialMarkdown,
     contentType: "markdown",
     editorProps: {
       // The browser's own checker handles one language at a time; use it only when ours is off.
-      attributes: () => ({ class: "prose", spellcheck: spellChecker.enabled ? "false" : "true", "aria-label": "Journal entry" }),
+      attributes: () => ({ class: "prose", spellcheck: spellChecker.enabled ? "false" : "true", "aria-label": label }),
       handleDOMEvents: {
         contextmenu: (view, event) => {
           const pos = view.posAtCoords({ left: event.clientX, top: event.clientY });

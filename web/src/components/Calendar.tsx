@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DayDetails } from "../lib/dayDetails";
 import { fromIsoDate, monthGrid, monthName, today, weekdayLabels } from "../lib/dates";
+import { covers, pageKind } from "../lib/pages";
 import { Icon } from "./Icon";
 
 interface Props {
-  selected: string;
+  /** The day in focus: its month is shown. */
+  day: string;
+  /** The open page: a day, or goals for a longer period. */
+  page: string;
   /** Dates that have an entry. */
   written: Set<string>;
   /** Titles and pictures, for the days known so far. */
@@ -15,19 +19,19 @@ interface Props {
   onViewYear: (year: number) => void;
 }
 
+const monthOf = (day: string) => ({ year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) - 1 });
 const TIP_WIDTH = 272;
 const pictureCount = (n: number) => (n === 1 ? "1 picture" : `${n} pictures`);
 
-export function Calendar({ selected, written, details, onSelect, onViewYear }: Props) {
-  const sel = fromIsoDate(selected);
-  const [view, setView] = useState({ year: sel.getFullYear(), month: sel.getMonth() });
+export function Calendar({ day, page, written, details, onSelect, onViewYear }: Props) {
+  const [view, setView] = useState(() => monthOf(day));
 
   const [tip, setTip] = useState<{ date: string; left: number; top: number } | null>(null);
 
   // Follow the selection when it moves to another month (e.g. via prev/next day).
   useEffect(() => {
-    setView({ year: sel.getFullYear(), month: sel.getMonth() });
-  }, [selected]);
+    setView(monthOf(day));
+  }, [day]);
 
   useEffect(() => onViewYear(view.year), [view.year, onViewYear]);
 
@@ -46,9 +50,9 @@ export function Calendar({ selected, written, details, onSelect, onViewYear }: P
   const label = (date: string) => {
     const parts = [fromIsoDate(date).toLocaleDateString(undefined, { dateStyle: "full" })];
     if (written.has(date)) {
-      const day = details.get(date);
-      parts.push(day?.title || "written");
-      if (day?.pictures) parts.push(pictureCount(day.pictures));
+      const known = details.get(date);
+      parts.push(known?.title || "written");
+      if (known?.pictures) parts.push(pictureCount(known.pictures));
     }
     return parts.join(", ");
   };
@@ -90,7 +94,9 @@ export function Calendar({ selected, written, details, onSelect, onViewYear }: P
               data-pictures={hasPictures(date) || undefined}
               data-today={date === now || undefined}
               data-future={date > now || undefined}
-              aria-current={date === selected ? "date" : undefined}
+              // The week whose goals are open.
+              data-week={(pageKind(page) === "week" && covers(page, date)) || undefined}
+              aria-current={date === page ? "date" : undefined}
               aria-label={label(date)}
               // Not on touch, where a tap opens the day anyway.
               onPointerEnter={(e) => e.pointerType !== "touch" && showTip(date, e.currentTarget)}

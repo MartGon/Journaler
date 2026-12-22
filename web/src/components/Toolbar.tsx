@@ -51,6 +51,7 @@ export function Toolbar({ editor, imageStore, onError }: ToolbarProps) {
     italic: editor.isActive("italic"),
     bullet: editor.isActive("bulletList"),
     ordered: editor.isActive("orderedList"),
+    tasks: editor.isActive("taskList"),
     quote: editor.isActive("blockquote"),
     canUndo: editor.can().undo(),
     canRedo: editor.can().redo(),
@@ -82,6 +83,9 @@ export function Toolbar({ editor, imageStore, onError }: ToolbarProps) {
       </ToolButton>
       <ToolButton label="Numbered list" shortcut={`${mod}Shift+7`} active={state.ordered} onClick={() => chain().toggleOrderedList().run()}>
         <Icon name="numbers" />
+      </ToolButton>
+      <ToolButton label="Checklist" shortcut={`${mod}Shift+9`} active={state.tasks} onClick={() => chain().toggleTaskList().run()}>
+        <Icon name="checklist" />
       </ToolButton>
       <ToolButton label="Quote" shortcut={`${mod}Shift+B`} active={state.quote} onClick={() => chain().toggleBlockquote().run()}>
         <Icon name="quote" />

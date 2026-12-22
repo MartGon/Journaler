@@ -50,7 +50,7 @@ export function plainText(markdown: string): string {
   return markdown
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^[ \t]*(#{1,6}|>+|[-*+]|\d+[.)])[ \t]+/gm, "")
+    .replace(/^[ \t]*(#{1,6}|>+|[-*+](?:[ \t]+\[[ xX]\])?|\d+[.)])[ \t]+/gm, "")
     .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, "")
     .replace(/(\*\*|__|\*|_|~~|`+)/g, "")
     .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")

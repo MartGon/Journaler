@@ -1,6 +1,7 @@
 import { api, isUnreachable, type EntryPayload, type EntrySummary } from "./api";
 import { decryptEntry } from "./crypto";
 import { dbList } from "./localdb";
+import { comparePages } from "./pages";
 import { cacheEntry, uncacheEntry, type Outbox } from "./outbox";
 
 /*
@@ -17,7 +18,7 @@ export interface ArchivedEntry {
 }
 
 export interface ArchiveSnapshot {
-  /** Newest day first. */
+  /** Newest first, goal pages included. */
   entries: ArchivedEntry[];
   /** The server couldn't be reached: only days saved on this device are included. */
   offline: boolean;
@@ -112,7 +113,7 @@ export class Archive {
 
     const entries = [...result.values()]
       .map(({ date, markdown, updatedAt }) => ({ date, markdown, updatedAt }))
-      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+      .sort((a, b) => comparePages(b.date, a.date));
     return { entries, offline: index === null };
   }
 }

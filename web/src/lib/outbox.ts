@@ -123,6 +123,11 @@ export class Outbox {
     return draft.empty ? "" : (await decryptEntry(this.dataKey, date, draft.ciphertext)).markdown;
   }
 
+  /** Resolves once every write queued so far for a day is stored. */
+  async settled(date: string): Promise<void> {
+    await this.chains.get(date);
+  }
+
   /** The newest server version of a day this device knows of. */
   serverVersion(date: string): number | undefined {
     return this.versions.get(date);
