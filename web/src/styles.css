@@ -1067,8 +1067,7 @@ h3 {
   min-height: 3.5rem;
   padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--paper);
 }
 
 .menu-button {
