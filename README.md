@@ -102,6 +102,13 @@ node src/backup.ts /path/to/empty-folder                                    # fr
 
 It copies the database with SQLite's online backup and the `images/` folder. Copy the result off the server (e.g. `docker compose cp journaler:/data/backups ./backups`). To restore, point `DATA_DIR` at a backup folder.
 
+[`deploy/backup.sh`](deploy/backup.sh) does this daily from cron, checks each copy's database, and keeps the 14 newest plus the last of each of 12 months. On another machine, its `pull` command fetches those copies, so losing the server's disk doesn't lose the journal:
+
+```sh
+0 4 * * * $HOME/journaler/app/deploy/backup.sh make $HOME/journaler/data $HOME/journaler/backups >> $HOME/journaler/backup.log 2>&1   # server's crontab
+backup.sh pull user@server:journaler/backups ~/Backups/journaler                                                                   # elsewhere
+```
+
 **Updates.** Rebuild and restart the container (`docker compose up -d --build`). Open tabs and installed apps download the new version in the background and offer a "Reload" button.
 
 ## Roadmap
