@@ -3,17 +3,21 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { importDays, SEPARATOR, type ImportDeps } from "./run";
+import { readOdt } from "./odt";
 import { readDocx, readMarkdown, readText, splitDays, type SplitOptions } from "./parse";
 
 const options: SplitOptions = { mode: "dates", date: "2025-06-01", fallbackYear: 2025, order: "dmy" };
-const fixture = () => {
-  const bytes = readFileSync(path.join(import.meta.dirname, "fixtures/journal.docx"));
+const fixture = (name = "journal.docx") => {
+  const bytes = readFileSync(path.join(import.meta.dirname, "fixtures", name));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 };
 
 describe("reading documents", () => {
-  it("splits a Word file at date headings in any language", async () => {
-    const source = await readDocx(fixture());
+  it.each([
+    ["Word", () => readDocx(fixture())],
+    ["OpenDocument", async () => readOdt(fixture("journal.odt"))],
+  ])("splits a file at date headings in any language (%s)", async (_format, read) => {
+    const source = await read();
     expect(source.images.size).toBe(1);
     const { days, unassignedWords } = splitDays(source, options);
     expect(unassignedWords).toBe(6); // "My 2025 journal, started in January."

@@ -7,7 +7,7 @@ import { parseDateLine, parsePeriodHeading, type DateOrder } from "./dates";
  * Turns an exported document into journal days, entirely in the browser:
  *
  *   1. The file becomes HTML. Word files (Google Docs: File → Download → .docx) go
- *      through mammoth; Markdown goes through the editor's own parser; plain text
+ *      through mammoth; OpenDocument files (.odt) through ./odt; Markdown goes through the editor's own parser; plain text
  *      becomes paragraphs. Embedded images are set aside as blobs, referenced by a
  *      placeholder `journal-image:<id>` until they're encrypted and uploaded.
  *   2. The HTML is split wherever a heading or short paragraph is a date. Headings that
@@ -48,14 +48,15 @@ export interface SplitResult {
   unassignedWords: number;
 }
 
-export const SUPPORTED = ".docx,.md,.markdown,.txt";
+export const SUPPORTED = ".docx,.odt,.md,.markdown,.txt";
 
 export async function readDocument(file: File): Promise<SourceDocument> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".docx")) return readDocx(await file.arrayBuffer());
+  if (name.endsWith(".odt")) return (await import("./odt")).readOdt(await file.arrayBuffer());
   if (name.endsWith(".md") || name.endsWith(".markdown")) return readMarkdown(await file.text());
   if (name.endsWith(".txt")) return readText(await file.text());
-  throw new Error("Choose a Word (.docx), Markdown (.md) or text (.txt) file. In Google Docs: File → Download → Microsoft Word (.docx).");
+  throw new Error("Choose a Word (.docx), OpenDocument (.odt), Markdown (.md) or text (.txt) file. In Google Docs: File → Download → Microsoft Word (.docx).");
 }
 
 export async function readDocx(bytes: ArrayBuffer): Promise<SourceDocument> {

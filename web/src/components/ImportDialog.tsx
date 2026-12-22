@@ -130,8 +130,8 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
     <Dialog title="Import from Google Docs" onClose={onClose} wide>
       <div className="form import">
         <p className="muted small">
-          In Google Docs, choose <strong>File → Download → Microsoft Word (.docx)</strong> and pick the file here. Markdown (.md) and plain text work
-          too. The file is read and encrypted on this device; it is never uploaded as is.
+          In Google Docs, choose <strong>File → Download → Microsoft Word (.docx)</strong> and pick the file here. OpenDocument (.odt), Markdown
+          (.md) and plain text work too. The file is read and encrypted on this device; it is never uploaded as is.
         </p>
         <input type="file" accept={SUPPORTED} aria-label="Document to import" onChange={(e) => void choose(e.target.files?.[0])} />
         {reading && <p className="small" role="status">Reading {file?.name}…</p>}
