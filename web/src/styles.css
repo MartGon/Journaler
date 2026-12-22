@@ -1854,6 +1854,10 @@ h3 {
     width: min(var(--sidebar-width), 85vw);
     transform: translateX(-100%);
     transition: transform 0.2s ease;
+  }
+
+  /* Only while showing: closed, the shadow would reach past the screen's edge. */
+  .app:is([data-drawer], [data-dragging]) .sidebar {
     box-shadow: var(--shadow);
   }
 
