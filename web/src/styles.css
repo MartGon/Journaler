@@ -986,7 +986,7 @@ h3 {
   }
 }
 
-@media (min-width: 861px) and (max-width: 1180px) {
+@media (min-width: 861px) and (max-width: 1300px) {
   .app .topbar {
     flex-wrap: wrap;
     row-gap: 0.1rem;
