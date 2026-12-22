@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, type EntrySummary } from "../lib/api";
 import { Archive } from "../lib/archive";
+import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
 import { addDays, fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
@@ -104,16 +105,6 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     [session.user.username],
   );
 
-  // Back online (e.g. the app was opened offline): refresh the calendar.
-  const loadedYears = [...years.keys()].join(",");
-  useEffect(() => {
-    const onOnline = () => {
-      for (const year of loadedYears.split(",").filter(Boolean)) loadYear(Number(year));
-    };
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, [loadYear, loadedYears]);
-
   const onSaved = useCallback((day: string, summary: EntrySummary | null) => {
     setYears((prev) => {
       const year = Number(day.slice(0, 4));
@@ -124,7 +115,9 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     });
   }, []);
 
-  const outbox = useMemo(() => new Outbox(session.dataKey, session.user.username, onSaved), [session.dataKey, session.user.username, onSaved]);
+  const dayDetails = useMemo(() => new DayDetailsStore(), [session.user.username]);
+  const details = useSyncExternalStore(dayDetails.subscribe, () => dayDetails.current);
+  const outbox = useMemo(() => new Outbox(session.dataKey, session.user.username, onSaved, (day, markdown) => dayDetails.set(day, markdown)), [session.dataKey, session.user.username, onSaved, dayDetails]);
   const [outboxReady, setOutboxReady] = useState(false);
   useEffect(() => {
     let live = true;
@@ -136,6 +129,28 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   }, [outbox]);
   useSyncExternalStore(outbox.subscribe, () => outbox.revision);
   const archive = useMemo(() => new Archive(session.dataKey, session.user.username, outbox), [session.dataKey, session.user.username, outbox]);
+
+  // Titles and pictures for the calendar. Without them it still shows which days are written.
+  const refreshDetails = useCallback(() => void dayDetails.refresh(archive).catch(() => {}), [dayDetails, archive]);
+  useEffect(() => {
+    if (outboxReady) refreshDetails();
+  }, [outboxReady, refreshDetails]);
+
+  // Back online or back to this tab (another device may have written): refresh the calendar.
+  const loadedYears = [...years.keys()].join(",");
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      for (const year of loadedYears.split(",").filter(Boolean)) loadYear(Number(year));
+      if (outboxReady) refreshDetails();
+    };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadYear, loadedYears, outboxReady, refreshDetails]);
 
   // Ctrl/Cmd+K (or Ctrl/Cmd+Shift+F) searches from anywhere.
   useEffect(() => {
@@ -185,7 +200,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           <span>Search</span>
           <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        <Calendar selected={date} written={written} onSelect={go} onViewYear={loadYear} />
+        <Calendar selected={date} written={written} details={details} onSelect={go} onViewYear={loadYear} />
         <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
         <div className="sidebar-foot">
           <button type="button" className="sidebar-user" onClick={() => setSettingsOpen(true)}>
@@ -210,6 +225,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         dataKey={session.dataKey}
         username={session.user.username}
         outbox={outbox}
+        dayDetails={dayDetails}
         imageStore={imageStore}
         spellChecker={spellChecker}
         onAddWord={addWord}
@@ -312,6 +328,7 @@ interface EntryViewProps {
   dataKey: CryptoKey;
   username: string;
   outbox: Outbox;
+  dayDetails: DayDetailsStore;
   imageStore: ImageStore;
   spellChecker: SpellChecker;
   onAddWord: (word: string) => void;
@@ -325,9 +342,14 @@ interface EntryViewProps {
 }
 
 function EntryView(props: EntryViewProps) {
-  const { date, dataKey, username, outbox, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
+  const { date, dataKey, username, outbox, dayDetails, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // What was just loaded may be newer than what the calendar knows (written on another device).
+  const loaded = load.status === "ready" ? load.markdown : null;
+  useEffect(() => {
+    if (loaded !== null) dayDetails.set(date, loaded);
+  }, [dayDetails, date, loaded]);
   const now = today();
   const weekday = fromIsoDate(date).toLocaleDateString(undefined, { weekday: "long" });
   const full = longDate(date);

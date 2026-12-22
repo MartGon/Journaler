@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import type { DayDetails } from "../lib/dayDetails";
 import { fromIsoDate, monthGrid, monthName, today, weekdayLabels } from "../lib/dates";
 import { Icon } from "./Icon";
 
@@ -6,14 +8,21 @@ interface Props {
   selected: string;
   /** Dates that have an entry. */
   written: Set<string>;
+  /** Titles and pictures, for the days known so far. */
+  details: ReadonlyMap<string, DayDetails>;
   onSelect: (date: string) => void;
   /** Called with the year on screen, so the caller can load which days are written. */
   onViewYear: (year: number) => void;
 }
 
-export function Calendar({ selected, written, onSelect, onViewYear }: Props) {
+const TIP_WIDTH = 272;
+const pictureCount = (n: number) => (n === 1 ? "1 picture" : `${n} pictures`);
+
+export function Calendar({ selected, written, details, onSelect, onViewYear }: Props) {
   const sel = fromIsoDate(selected);
   const [view, setView] = useState({ year: sel.getFullYear(), month: sel.getMonth() });
+
+  const [tip, setTip] = useState<{ date: string; left: number; top: number } | null>(null);
 
   // Follow the selection when it moves to another month (e.g. via prev/next day).
   useEffect(() => {
@@ -31,6 +40,25 @@ export function Calendar({ selected, written, onSelect, onViewYear }: Props) {
   const now = today();
   const cells = monthGrid(view.year, view.month);
   const count = cells.filter((d) => d && written.has(d)).length;
+  const hasPictures = (date: string) => written.has(date) && (details.get(date)?.pictures ?? 0) > 0;
+  const illustrated = cells.filter((d) => d && hasPictures(d)).length;
+
+  const label = (date: string) => {
+    const parts = [fromIsoDate(date).toLocaleDateString(undefined, { dateStyle: "full" })];
+    if (written.has(date)) {
+      const day = details.get(date);
+      parts.push(day?.title || "written");
+      if (day?.pictures) parts.push(pictureCount(day.pictures));
+    }
+    return parts.join(", ");
+  };
+  const showTip = (date: string, target: HTMLElement) => {
+    const { left, bottom } = target.getBoundingClientRect();
+    setTip({ date, left: Math.max(8, Math.min(left, window.innerWidth - TIP_WIDTH - 8)), top: bottom + 6 });
+  };
+  const hideTip = () => setTip(null);
+  // The day under the pointer can go away (another month) or be emptied.
+  const tipDetails = tip && cells.includes(tip.date) && written.has(tip.date) ? details.get(tip.date) : undefined;
 
   return (
     <section className="calendar" aria-label="Calendar">
@@ -59,11 +87,20 @@ export function Calendar({ selected, written, onSelect, onViewYear }: Props) {
               type="button"
               className="calendar-day"
               data-written={written.has(date) || undefined}
+              data-pictures={hasPictures(date) || undefined}
               data-today={date === now || undefined}
               data-future={date > now || undefined}
               aria-current={date === selected ? "date" : undefined}
-              aria-label={fromIsoDate(date).toLocaleDateString(undefined, { dateStyle: "full" }) + (written.has(date) ? ", written" : "")}
-              onClick={() => onSelect(date)}
+              aria-label={label(date)}
+              // Not on touch, where a tap opens the day anyway.
+              onPointerEnter={(e) => e.pointerType !== "touch" && showTip(date, e.currentTarget)}
+              onPointerLeave={hideTip}
+              onFocus={(e) => e.currentTarget.matches(":focus-visible") && showTip(date, e.currentTarget)}
+              onBlur={hideTip}
+              onClick={() => {
+                hideTip();
+                onSelect(date);
+              }}
             >
               {Number(date.slice(8))}
             </button>
@@ -74,7 +111,26 @@ export function Calendar({ selected, written, onSelect, onViewYear }: Props) {
       </div>
       <p className="calendar-foot">
         {count === 0 ? "No entries this month" : count === 1 ? "1 entry this month" : `${count} entries this month`}
+        {illustrated > 0 && (
+          <span className="calendar-legend">
+            <span className="calendar-swatch" aria-hidden />
+            {illustrated} with pictures
+          </span>
+        )}
       </p>
+      {tip &&
+        tipDetails &&
+        // In <body>, so the scrolling sidebar can't clip it. Hidden from screen readers: the day's label says the same.
+        createPortal(
+          <div className="calendar-tip" style={{ left: tip.left, top: tip.top, maxWidth: TIP_WIDTH }} aria-hidden>
+            <span className="calendar-tip-date">
+              {fromIsoDate(tip.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
+              {tipDetails.pictures > 0 && ` · ${pictureCount(tipDetails.pictures)}`}
+            </span>
+            {tipDetails.title && <span data-heading={tipDetails.heading || undefined}>{tipDetails.title}</span>}
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }

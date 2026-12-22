@@ -44,6 +44,7 @@ export class Outbox {
   private readonly dataKey: CryptoKey;
   private readonly prefix: string;
   private readonly onSaved: (date: string, summary: EntrySummary | null) => void;
+  private readonly onWritten?: (date: string, markdown: string) => void;
   private drafts = new Map<string, Draft>();
   private versions = new Map<string, number>();
   private statuses = new Map<string, DateStatus>();
@@ -58,10 +59,17 @@ export class Outbox {
   /** Bumped on every change, as a cheap snapshot for React. */
   revision = 0;
 
-  constructor(dataKey: CryptoKey, username: string, onSaved: (date: string, summary: EntrySummary | null) => void) {
+  constructor(
+    dataKey: CryptoKey,
+    username: string,
+    onSaved: (date: string, summary: EntrySummary | null) => void,
+    /** Called with a day's new text as soon as it's queued. */
+    onWritten?: (date: string, markdown: string) => void,
+  ) {
     this.dataKey = dataKey;
     this.prefix = `${username.toLowerCase()}:`;
     this.onSaved = onSaved;
+    this.onWritten = onWritten;
   }
 
   /** Loads drafts left from earlier sessions and starts sending them. */
@@ -127,6 +135,7 @@ export class Outbox {
 
   /** Queues new content for a day. Resolves once it is stored locally. */
   write(date: string, markdown: string): Promise<void> {
+    this.onWritten?.(date, markdown);
     return this.serial(date, async () => {
       const empty = markdown.trim() === "";
       const ciphertext = empty ? "" : await encryptEntry(this.dataKey, date, { markdown });
