@@ -89,6 +89,11 @@ function ImageView({ node, selected, deleteNode, extension }: NodeViewProps) {
           <div className="image-placeholder">Decrypting image…</div>
         )}
         {upload?.status === "uploading" && <span className="image-badge">Uploading…</span>}
+        {upload?.status === "waiting" && (
+          <span className="image-badge" title={upload.stored ? "Saved on this device. It uploads by itself when the server can be reached." : "This browser couldn't store it: keep Journaler open until it's uploaded."}>
+            {upload.stored ? "Waiting to upload" : "Not saved yet: keep this open"}
+          </span>
+        )}
         {upload?.status === "failed" && (
           <span className="image-badge error" title={upload.error}>
             Upload failed

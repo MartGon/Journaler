@@ -56,9 +56,12 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   // Which days have entries, per loaded year.
   const [years, setYears] = useState<Map<number, Map<string, EntrySummary>>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
-  const imageStore = useMemo(() => new ImageStore(session.dataKey), [session.dataKey]);
+  const imageStore = useMemo(() => new ImageStore(session.dataKey, session.user.username), [session.dataKey, session.user.username]);
 
-  useEffect(() => () => imageStore.dispose(), [imageStore]);
+  useEffect(() => {
+    void imageStore.init();
+    return () => imageStore.dispose();
+  }, [imageStore]);
 
   const spelling = useSpellingSettings(session.dataKey);
   const [spellChecker] = useState(() => new SpellChecker());
@@ -79,10 +82,10 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   }, [spellChecker]);
   const addWord = useCallback((word: string) => spelling.update({ type: "add", word }), [spelling.update]);
 
-  // Don't let the page close while an image is still uploading (or failed to).
+  // Don't let the page close on a picture that couldn't be stored on this device.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (imageStore.hasPendingUploads()) event.preventDefault();
+      if (imageStore.hasUnstoredUploads()) event.preventDefault();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
@@ -192,9 +195,11 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   const weekPage = pageFor("week", day);
 
   const signOut = async () => {
-    const unsent = outbox.pendingDates().length;
-    if (unsent > 0 && !window.confirm(`${unsent === 1 ? "One page has" : `${unsent} pages have`} changes that haven't reached the server yet. Signing out now discards them. Sign out anyway?`)) return;
-    await outbox.clearLocal();
+    const pages = outbox.pendingDates().length;
+    const pictures = imageStore.pendingCount();
+    const unsent = [pages && `changes on ${pages} ${pages === 1 ? "page" : "pages"}`, pictures && `${pictures} ${pictures === 1 ? "picture" : "pictures"}`].filter(Boolean).join(" and ");
+    if (unsent && !window.confirm(`Not on the server yet: ${unsent}. Signing out now discards them. Sign out anyway?`)) return;
+    await Promise.all([outbox.clearLocal(), imageStore.clearLocal()]);
     onSignOut();
   };
 
@@ -467,7 +472,7 @@ function EntryView(props: EntryViewProps) {
           </button>
         </div>
         <Toolbar editor={load.status === "ready" ? editor : null} imageStore={imageStore} onError={onError} />
-        <SaveStatus state={saveState} error={saveError} onRetry={() => void retry()} />
+        <SaveStatus state={saveState} error={saveError} imageStore={imageStore} onRetry={() => void retry()} />
         {!goals && (
           <button
             type="button"
@@ -545,7 +550,10 @@ function dayHeading(date: string): { kicker: string; title: string } {
   return { kicker, title: full.replace(kicker, "").replace(/^[\s,]+|[\s,]+$/g, "") || full };
 }
 
-function SaveStatus({ state, error, onRetry }: { state: SaveState; error: string | null; onRetry: () => void }) {
+function SaveStatus({ state, error, imageStore, onRetry }: { state: SaveState; error: string | null; imageStore: ImageStore; onRetry: () => void }) {
+  // Pictures from any page: "Saved" should mean nothing is left to send.
+  const pictures = useSyncExternalStore(imageStore.subscribe, imageStore.pendingCount);
+  const waiting = state === "saved" && pictures > 0;
   const [, tick] = useState(0);
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
@@ -568,11 +576,12 @@ function SaveStatus({ state, error, onRetry }: { state: SaveState; error: string
   };
 
   return (
-    <div className="save-status" data-state={state} role="status" aria-live="polite" title={error ?? (savedAt ? `Saved ${relativeTime(savedAt)}` : undefined)}>
-      {state === "saved" && <Icon name="check" size={14} />}
+    <div className="save-status" data-state={state} role="status" aria-live="polite" title={error ?? (waiting ? "Your text is saved. Pictures upload by themselves when the server can be reached." : savedAt ? `Saved ${relativeTime(savedAt)}` : undefined)}>
+      {state === "saved" && !waiting && <Icon name="check" size={14} />}
+      {waiting && <Icon name="upload" size={14} />}
       {state === "offline" && <Icon name="cloudOff" size={14} />}
       {state === "error" && <Icon name="alert" size={14} />}
-      <span>{label[state]}</span>
+      <span>{waiting ? `${pictures} ${pictures === 1 ? "picture" : "pictures"} to upload` : label[state]}</span>
       {(state === "offline" || state === "error") && (
         <button type="button" className="link small" onClick={onRetry}>
           Retry now

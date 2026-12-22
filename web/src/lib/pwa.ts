@@ -63,6 +63,17 @@ export function applyUpdate() {
   waiting?.postMessage("skipWaiting");
 }
 
+/** Keeps an uploaded (encrypted) image where the service worker looks, as if it had been downloaded. */
+export async function cacheImage(id: string, payload: Uint8Array<ArrayBuffer>) {
+  try {
+    if (typeof caches === "undefined") return;
+    const cache = await caches.open("journaler-images");
+    await cache.put(`/api/images/${id}`, new Response(payload, { headers: { "Content-Type": "application/octet-stream" } }));
+  } catch {
+    // Only an optimisation: it can be downloaded when needed.
+  }
+}
+
 /** Drops cached (encrypted) images, e.g. on sign-out. */
 export async function clearCachedImages() {
   try {
