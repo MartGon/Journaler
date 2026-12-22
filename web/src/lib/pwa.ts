@@ -15,6 +15,7 @@ const setWaiting = (worker: ServiceWorker | null) => {
 
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+  let controlled = navigator.serviceWorker.controller !== null;
   window.addEventListener("load", async () => {
     let registration: ServiceWorkerRegistration;
     try {
@@ -40,7 +41,10 @@ export function registerServiceWorker() {
 
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading) return;
+      // The first install takes over a page that is already current, perhaps mid-sign-up.
+      const first = !controlled;
+      controlled = true;
+      if (reloading || first) return;
       reloading = true;
       window.location.reload();
     });
