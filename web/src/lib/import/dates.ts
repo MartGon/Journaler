@@ -8,6 +8,7 @@ import { foldText } from "../search";
  *   lunes, 14 de diciembre de 2026 · 1º de enero
  *   2026-12-14 · 14/12/2026 · 12/14/26 (with the month-first setting) · 14.12.
  *
+ * The weekday can also come after the date: "30/09 Wed", "14 December (Monday)".
  * A title may follow the date after a dash, colon or similar: "14 December – Lyon".
  */
 
@@ -52,6 +53,8 @@ const WEEKDAYS = new Set(
 /** Words that can sit between the parts of a date: "the", "of", "de", "del", "le". */
 const FILLER = new Set(["the", "of", "de", "del", "le", "el"]);
 
+/** "mar" (mardi, martes) also means March, so it only counts as a weekday after a date. */
+const WEEKDAY_NAMES = [...WEEKDAYS, "mar"].join("|");
 const MONTH_NAMES = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join("|");
 const DAY = String.raw`(\d{1,2})(?:st|nd|rd|th|er|º|°|o)?`;
 
@@ -64,8 +67,8 @@ function valid(year: number, month: number, day: number): string | null {
 
 const fullYear = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
-/** What may follow a date: nothing, or a separator and a title. */
-const TAIL = String.raw`\s*(?:$|[-–—:|·•.,]\s*(.*)$|\((.*)\)\s*$)`;
+/** What may follow a date: a weekday, then nothing or a separator and a title. */
+const TAIL = String.raw`(?:\s+(?:${WEEKDAY_NAMES})\b\.?|\s*\((?:${WEEKDAY_NAMES})\.?\))?\s*(?:$|[-–—:|·•.,]\s*(.*)$|\((.*)\)\s*$)`;
 
 const patterns: { re: RegExp; read: (m: RegExpMatchArray, order: DateOrder) => [string | undefined, number, number] }[] = [
   // 2026-12-14, 2026/12/14
@@ -102,16 +105,40 @@ export function parseDateLine(text: string, options: { fallbackYear: number; ord
     const [year, month, day] = read(m, options.order);
     const iso = valid(year ? fullYear(year) : options.fallbackYear, month, day);
     if (!iso) return null;
-    const tailFolded = (m[m.length - 2] ?? m[m.length - 1] ?? "").trim();
-    return { date: iso, rest: tailFolded ? originalTail(original, tailFolded) : "", hasYear: !!year };
+    const [afterSeparator, inParentheses] = m.slice(-2);
+    const rest = afterSeparator
+      ? originalTail(original, afterSeparator)
+      : inParentheses
+        ? originalTail(original.replace(/\)$/, ""), inParentheses)
+        : "";
+    return { date: iso, rest, hasYear: !!year };
   }
   return null;
 }
 
-/** The title after the date, taken from the original text so accents and case survive. */
+/**
+ * The title after the date, taken from the original text so accents, case and commas
+ * survive. The folded line lost commas and repeated spaces, so the title is found by
+ * counting its other characters back from the end.
+ */
 function originalTail(original: string, foldedTail: string): string {
-  const folded = foldText(original);
-  const at = folded.lastIndexOf(foldedTail);
   // Folding keeps length for Latin text; fall back to the folded tail otherwise.
-  return at >= 0 && folded.length === original.length ? original.slice(at, at + foldedTail.length).trim() : foldedTail;
+  if (foldText(original).length !== original.length) return foldedTail.trim();
+  let remaining = foldedTail.replace(/\s/g, "").length;
+  let start = original.length;
+  while (remaining > 0 && start > 0) if (!/[\s,]/.test(original[--start]!)) remaining--;
+  return original.slice(start).trim();
+}
+
+const PERIOD = new RegExp(String.raw`^(?:(?:${MONTH_NAMES})\.?(?:\s+(?:(?:de|del|of)\s+)?(\d{4}))?|(\d{4}))$`);
+
+/**
+ * Recognises a heading that only groups days: "September", "Septembre 2026", "2026".
+ * Returns the year if it's written.
+ */
+export function parsePeriodHeading(text: string): { year: number | null } | null {
+  const m = foldText(text).replace(/,/g, " ").replace(/\s+/g, " ").trim().match(PERIOD);
+  if (!m) return null;
+  const year = m[1] ?? m[2];
+  return { year: year ? Number(year) : null };
 }

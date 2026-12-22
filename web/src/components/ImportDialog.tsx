@@ -144,7 +144,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 <input type="radio" name="mode" checked={mode === "dates"} onChange={() => setMode("dates")} />
                 <span>
                   Start a new day at each date
-                  <span className="muted small block">Headings or short lines like “Monday, 14 December”, “14 décembre 2026”, “lunes 14 de diciembre” or “14/12/2026”.</span>
+                  <span className="muted small block">Headings or short lines like “Monday, 14 December”, “14 décembre 2026”, “lunes 14 de diciembre”, “14/12/2026” or “14/12 Mon - Title”.</span>
                 </span>
               </label>
               <label className="check">
@@ -182,7 +182,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 </p>
                 {[
                   ...source.warnings,
-                  ...(split && split.unassignedWords > 0 ? [`The text before the first date (${split.unassignedWords} words) belongs to no day and won't be imported.`] : []),
+                  ...(split && split.unassignedWords > 0 ? [`${split.unassignedWords} ${split.unassignedWords === 1 ? "word isn't" : "words aren't"} under any date (before the first one, or right after a month heading) and won't be imported.`] : []),
                 ].map((warning) => (
                   <p key={warning} className="small import-warning">
                     {warning}

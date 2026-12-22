@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { journalExtensions } from "../../components/EntryEditor";
 import { IMAGE_SCHEME } from "../images";
-import { parseDateLine, type DateOrder } from "./dates";
+import { parseDateLine, parsePeriodHeading, type DateOrder } from "./dates";
 
 /*
  * Turns an exported document into journal days, entirely in the browser:
@@ -10,7 +10,8 @@ import { parseDateLine, type DateOrder } from "./dates";
  *      through mammoth; Markdown goes through the editor's own parser; plain text
  *      becomes paragraphs. Embedded images are set aside as blobs, referenced by a
  *      placeholder `journal-image:<id>` until they're encrypted and uploaded.
- *   2. The HTML is split wherever a heading or short paragraph is a date.
+ *   2. The HTML is split wherever a heading or short paragraph is a date. Headings that
+ *      only group days ("September 2026") are dropped; their year applies to the dates below.
  *   3. Each day's HTML is normalised through the editor schema into Markdown, so only
  *      what the journal supports (headings, emphasis, lists, quotes, links, images)
  *      survives.
@@ -43,7 +44,7 @@ export interface ImportedDay {
 
 export interface SplitResult {
   days: ImportedDay[];
-  /** Words before the first date, which belong to no day. */
+  /** Words before the first date or between a month heading and its first date: they belong to no day. */
   unassignedWords: number;
 }
 
@@ -161,13 +162,20 @@ export function splitDays(source: SourceDocument, options: SplitOptions): SplitR
 
   let current: string | null = options.mode === "single" ? options.date : null;
   let unassignedWords = 0;
+  let fallbackYear = options.fallbackYear;
   for (const element of [...body.children]) {
     if (options.mode === "dates" && BLOCKS.has(element.tagName)) {
-      const line = parseDateLine(element.textContent ?? "", options);
+      const line = parseDateLine(element.textContent ?? "", { fallbackYear, order: options.order });
       if (line) {
         current = line.date;
         if (!chunks.has(current)) chunks.set(current, []);
         if (line.rest) add(current, `<h2>${escapeHtml(line.rest)}</h2>`);
+        continue;
+      }
+      const period = element.tagName === "P" ? null : parsePeriodHeading(element.textContent ?? "");
+      if (period) {
+        fallbackYear = period.year ?? fallbackYear;
+        current = null;
         continue;
       }
     }

@@ -33,6 +33,17 @@ describe("reading documents", () => {
     expect(third!.words).toBe(3);
   });
 
+  it("leaves month headings out of the days and uses their year", () => {
+    const md = "# January 2026\n\nNew resolutions\n\n## 01/01 Thu - Hangover\n\nSlept.\n\n# December 2025\n\n## 31/12 Wed - Party, late\n\nDanced.\n\n# November\n\n## 30/11 Sun\n\nRain.";
+    const { days, unassignedWords } = splitDays(readMarkdown(md), { ...options, fallbackYear: 2020 });
+    expect(days.map((d) => [d.date, d.markdown])).toEqual([
+      ["2025-11-30", "Rain."],
+      ["2025-12-31", "## Party, late\n\nDanced."],
+      ["2026-01-01", "## Hangover\n\nSlept."],
+    ]);
+    expect(unassignedWords).toBe(2);
+  });
+
   it("puts everything on one day when asked", async () => {
     const { days, unassignedWords } = splitDays(await readDocx(fixture()), { ...options, mode: "single" });
     expect(unassignedWords).toBe(0);
