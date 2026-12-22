@@ -1,0 +1,27 @@
+# Journaler behind a web server that already runs on this machine (Caddy, nginx, …).
+# It only listens on 127.0.0.1:8787; the web server provides HTTPS:
+#
+#   journal.example.com {
+#       encode zstd gzip
+#       reverse_proxy 127.0.0.1:8787
+#   }
+#
+# Start or update, from this folder:
+#   docker compose -f compose.proxy.yaml up -d --build
+#
+# Set in a .env file next to this one:
+#   JOURNALER_DATA          folder for the data, writable by user id 1000 (default ../../data)
+#   JOURNALER_REGISTRATION  "first" until your account exists, then "closed" (default first)
+
+name: journaler
+services:
+  journaler:
+    build: ..
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      TRUST_PROXY: "true"
+      REGISTRATION: ${JOURNALER_REGISTRATION:-first}
+    volumes:
+      - ${JOURNALER_DATA:-../../data}:/data

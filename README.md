@@ -71,6 +71,8 @@ docker compose up -d --build
 
 Open the site and create your account, then set `REGISTRATION: closed` in `compose.yaml` and run `docker compose up -d` again.
 
+**On a server that already has a web server** (Caddy, nginx, …): use [`deploy/compose.proxy.yaml`](deploy/compose.proxy.yaml) instead. The app then only listens on `127.0.0.1:8787`; point the web server at it. The settings are described in the file.
+
 **On a managed platform** (Fly.io, Railway, Render, …): deploy the `Dockerfile`, attach a persistent volume mounted at `/data`, and set `TRUST_PROXY=true`. The platform provides HTTPS. Run a single instance: SQLite lives on that one volume.
 
 **Plain Docker:**
