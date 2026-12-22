@@ -33,7 +33,10 @@ async function configure(languages: LanguageId[], personal: string[]): Promise<S
   );
 }
 
-self.onmessage = async (event: MessageEvent<SpellRequest>) => {
+// `??=` matters: the bundler puts shared helpers in this file, so lazily-loaded chunks import
+// it, and Safari then runs it a second time. That copy has no dictionaries: if it took over,
+// every word would be flagged.
+self.onmessage ??= async (event: MessageEvent<SpellRequest>) => {
   const request = event.data;
   try {
     let result: unknown;
