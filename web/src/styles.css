@@ -248,6 +248,7 @@ h3 {
 }
 
 .check input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
   margin: 0.2rem 0 0;
   width: 1rem;
   height: 1rem;
@@ -1768,6 +1769,7 @@ h3 {
 }
 
 .choice-group legend {
+  padding: 0;
   margin-bottom: 0.5rem;
   font-size: 0.875rem;
   font-weight: 600;
@@ -1939,9 +1941,37 @@ h3 {
 }
 
 /* ---------- Import ---------- */
+.import p {
+  margin: 0;
+}
+
 .import input[type="file"] {
+  width: 100%;
+  height: auto;
+  padding: 0.4rem;
   font: inherit;
   font-size: 0.875rem;
+}
+
+.import input[type="file"]::file-selector-button {
+  height: 2rem;
+  margin-right: 0.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.import-single {
+  align-items: center;
+}
+
+.import-single > input[type="radio"] {
+  margin-top: 0;
 }
 
 .import-options {
@@ -1950,17 +1980,17 @@ h3 {
   gap: 1rem;
 }
 
-.import-options select,
-.import-options input,
-.choice-group input[type="date"] {
+.import .import-options :is(select, input[type="number"]),
+.import .choice-group input[type="date"] {
   height: 2.2rem;
   padding: 0 0.5rem;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
-  font: inherit;
+  font-family: inherit;
   font-size: 0.875rem;
+  font-weight: 400;
 }
 
 .import-warning {
@@ -1970,10 +2000,8 @@ h3 {
 
 .import-days {
   display: grid;
-  max-height: min(40dvh, 22rem);
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
   list-style: none;
@@ -1992,6 +2020,16 @@ h3 {
   border-top: 1px solid var(--line);
 }
 
+/* The window scrolls as one; its buttons stay in view. */
+.import-actions {
+  position: sticky;
+  bottom: -1.5rem;
+  margin: 1.25rem -1.5rem -1.5rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
 .import-date {
   font-weight: 600;
 }
@@ -2003,6 +2041,14 @@ h3 {
 }
 
 @media (max-width: 640px) {
+  .import-single {
+    align-items: flex-start;
+  }
+
+  .import-single > input[type="radio"] {
+    margin-top: 0.2rem;
+  }
+
   .import-days li {
     grid-template-columns: 1fr;
     gap: 0.1rem;

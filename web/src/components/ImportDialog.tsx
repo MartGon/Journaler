@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Archive } from "../lib/archive";
-import { today } from "../lib/dates";
+import { fromIsoDate, locale, today } from "../lib/dates";
 import type { DateOrder } from "../lib/import/dates";
 import { looksLikeGoals, readDocument, splitDays, SUPPORTED, type SourceDocument, type SplitOptions } from "../lib/import/parse";
 import { importDays, journalImportDeps, type ExistingDays, type ImportResult } from "../lib/import/run";
 import type { Outbox } from "../lib/outbox";
 import { countGoals } from "../lib/goals";
-import { firstDay, isGoalPage, pageTitle } from "../lib/pages";
+import { firstDay, isGoalPage, lastDay, pageKind, pageTitle, periodTitle } from "../lib/pages";
 import { Dialog } from "./Dialog";
 
 interface Props {
@@ -150,17 +150,17 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 <input type="radio" name="mode" checked={mode === "dates"} onChange={() => setMode("dates")} />
                 <span>
                   Start a new day at each date
-                  <span className="muted small block">Headings or short lines like “Monday, 14 December”, “14 décembre 2026”, “lunes 14 de diciembre”, “14/12/2026” or “14/12 Mon - Title”.</span>
+                  <span className="muted small block">At headings or short lines like “Monday, 14 December”, “14/12/2026” or “14/12 Mon - Title”.</span>
                 </span>
               </label>
               <label className="check">
                 <input type="radio" name="mode" checked={mode === "goals"} onChange={() => setMode("goals")} />
                 <span>
                   Goals: start a page at each week, month or year
-                  <span className="muted small block">Headings like “Dec 14 - Dec 21”, “Week 51”, “December Objectives” or “Goals 2026”. List items become checkboxes, ticked if they’re crossed out.</span>
+                  <span className="muted small block">At headings like “Dec 14 - Dec 21” or “Goals 2026”. List items become checkboxes, ticked if crossed out.</span>
                 </span>
               </label>
-              <label className="check">
+              <label className="check import-single">
                 <input type="radio" name="mode" checked={mode === "single"} onChange={() => setMode("single")} />
                 <span>
                   Put everything on one day:{" "}
@@ -191,7 +191,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                 <p className="small" role="status">
                   {days.length === 0
                     ? `No ${mode === "goals" ? "weeks, months or years" : "dates"} found. Check the options above, or put everything on one day.`
-                    : `${count(days.length)}${mode === "dates" && days.length > 1 ? `, ${pageTitle(days[0]!.date)} to ${pageTitle(days.at(-1)!.date)}` : ""}${imageCount ? `, ${imageCount} ${imageCount === 1 ? "image" : "images"}` : ""}.`}
+                    : `${count(days.length)}${mode === "dates" && days.length > 1 ? `, ${rowTitle(days[0]!.date)} to ${rowTitle(days.at(-1)!.date)}` : ""}${imageCount ? `, ${imageCount} ${imageCount === 1 ? "image" : "images"}` : ""}.`}
                 </p>
                 {[
                   ...source.warnings,
@@ -202,21 +202,6 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                     {warning}
                   </p>
                 ))}
-                {days.length > 0 && (
-                  <ul className="import-days" aria-label="Pages to import">
-                    {days.map((day) => (
-                      <li key={day.date}>
-                        <span className="import-date">{pageTitle(day.date)}</span>
-                        <span className="import-preview muted">{preview(day.markdown)}</span>
-                        <span className="muted small">
-                          {isGoalPage(day.date) ? goalCount(day.markdown, day.date) : `${day.words} words`}{day.images.length > 0 && ` · ${day.images.length} img`}
-                          {written?.has(day.date) && " · has text"}
-                          {firstDay(day.date) > now && " · future"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 {clashing > 0 && (
                   <fieldset className="choice-group">
                     <legend>
@@ -232,6 +217,21 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
                     </label>
                   </fieldset>
                 )}
+                {days.length > 0 && (
+                  <ul className="import-days" aria-label="Pages to import">
+                    {days.map((day) => (
+                      <li key={day.date}>
+                        <span className="import-date">{rowTitle(day.date)}</span>
+                        <span className="import-preview muted">{preview(day.markdown)}</span>
+                        <span className="muted small">
+                          {isGoalPage(day.date) ? goalCount(day.markdown, day.date) : `${day.words} ${day.words === 1 ? "word" : "words"}`}{day.images.length > 0 && ` · ${day.images.length} img`}
+                          {written?.has(day.date) && " · has text"}
+                          {firstDay(day.date) > now && " · future"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </>
             )}
           </>
@@ -242,7 +242,7 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
           </p>
         )}
       </div>
-      <div className="dialog-actions">
+      <div className={source ? "dialog-actions import-actions" : "dialog-actions"}>
         <button type="button" className="button" onClick={onClose}>
           Cancel
         </button>
@@ -252,6 +252,15 @@ export function ImportDialog({ archive, outbox, dataKey, onImported, onOpenDay, 
       </div>
     </Dialog>
   );
+}
+
+/** Short enough for one line: "Mon, Dec 14, 2026", "Dec 14 – 20, 2026", "December 2026". */
+function rowTitle(page: string): string {
+  const start = fromIsoDate(firstDay(page));
+  const short = { day: "numeric", month: "short", year: "numeric" } as const;
+  if (pageKind(page) === "day") return start.toLocaleDateString(locale(), { ...short, weekday: "short" });
+  if (pageKind(page) === "week") return new Intl.DateTimeFormat(locale(), short).formatRange(start, fromIsoDate(lastDay(page)));
+  return periodTitle(page);
 }
 
 const goalCount = (markdown: string, page: string) => {

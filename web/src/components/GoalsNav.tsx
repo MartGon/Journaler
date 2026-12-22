@@ -2,9 +2,9 @@ import type { DayDetails } from "../lib/dayDetails";
 import { pageFor, periodTitle, shortTitle, type GoalKind } from "../lib/pages";
 
 const KINDS: { kind: GoalKind; label: string }[] = [
-  { kind: "week", label: "Week" },
-  { kind: "month", label: "Month" },
   { kind: "year", label: "Year" },
+  { kind: "month", label: "Month" },
+  { kind: "week", label: "Week" },
 ];
 
 interface Props {
@@ -17,7 +17,7 @@ interface Props {
   onProgress: () => void;
 }
 
-/** Links to the week's, month's and year's goals, with how many are done. */
+/** Links to the year's, month's and week's goals, with how many are done. */
 export function GoalsNav({ page, day, details, onOpen, onProgress }: Props) {
   return (
     <nav className="goals-nav" aria-label="Goals">
