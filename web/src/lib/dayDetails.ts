@@ -5,7 +5,8 @@ import { plainText } from "./search";
 
 /*
  * What the sidebar shows about each page: for the calendar, a title and whether the day
- * has pictures; for goal pages, how many goals are done. The server can't read entries, so this is worked out in the browser, first
+ * has pictures; for goal pages, how many goals are done; and the start of each day's text
+ * for "On this day". The server can't read entries, so this is worked out in the browser, first
  * from the archive (every day, decrypted) and then from edits as they're made.
  */
 
@@ -14,27 +15,31 @@ export interface DayDetails {
   title: string;
   /** Whether the title is a heading, rather than the start of the text. */
   heading: boolean;
+  /** The start of the text after the title. */
+  excerpt: string;
   pictures: number;
   goals: { done: number; total: number };
 }
 
 const MAX_TITLE = 90;
+const MAX_EXCERPT = 280;
 
 export function describeDay(markdown: string, page: string): DayDetails {
-  const [first = ""] = plainText(markdown).split("\n");
+  const [first = "", ...rest] = plainText(markdown).split("\n");
   const withoutImages = markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "");
   return {
-    title: truncate(first.trim()),
+    title: truncate(first.trim(), MAX_TITLE),
+    excerpt: truncate(rest.join(" ").trim(), MAX_EXCERPT),
     heading: /^\s*#{1,6}[ \t]+\S/.test(withoutImages),
     pictures: new Set(mentionedImages(markdown)).size,
     goals: countGoals(markdown, page),
   };
 }
 
-function truncate(text: string): string {
-  if (text.length <= MAX_TITLE) return text;
-  const space = text.lastIndexOf(" ", MAX_TITLE);
-  return `${text.slice(0, space > MAX_TITLE / 2 ? space : MAX_TITLE).replace(/[\s,;:.–—-]+$/, "")}…`;
+function truncate(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const space = text.lastIndexOf(" ", max);
+  return `${text.slice(0, space > max / 2 ? space : max).replace(/[\s,;:.–—-]+$/, "")}…`;
 }
 
 export class DayDetailsStore {

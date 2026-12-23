@@ -1246,6 +1246,92 @@ h3 {
 .prose h2 {
   margin-top: 1.5em;
   font-size: 1.4em;
+/* What was written on this date in earlier years. */
+.on-this-day {
+  margin: -1rem 0 1.5rem;
+}
+
+.on-this-day-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  margin-left: -0.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.on-this-day-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.on-this-day-toggle svg {
+  flex: none;
+}
+
+.on-this-day-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+
+.on-this-day-years {
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.on-this-day ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.on-this-day-item {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+}
+
+.on-this-day-item:hover {
+  border-color: var(--line-strong);
+}
+
+.on-this-day-when {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.on-this-day-title {
+  font-family: var(--font-text);
+  font-weight: 600;
+}
+
+.on-this-day-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--ink-soft);
+  font-family: var(--font-text);
+  font-size: 0.92rem;
+}
+
   font-weight: 600;
 }
 

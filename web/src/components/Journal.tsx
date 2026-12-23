@@ -6,8 +6,10 @@ import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
 import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { ImageStore } from "../lib/images";
+import { readFlag, writeFlag } from "../lib/flags";
 import { dbList } from "../lib/localdb";
 import { Outbox } from "../lib/outbox";
+import { onThisDay, type EarlierDay } from "../lib/onThisDay";
 import { adjacentPage, anchorDay, covers, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
 import { useDrawerSwipe } from "../lib/useDrawerSwipe";
 import { SpellChecker } from "../lib/spell/checker";
@@ -27,6 +29,7 @@ import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
 import { Outline } from "./Outline";
 import { PrintView } from "./PrintView";
+import { OnThisDay } from "./OnThisDay";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { Toolbar } from "./Toolbar";
@@ -137,6 +140,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     let live = true;
     void outbox.init().then(() => live && setOutboxReady(true));
     return () => {
+  const earlier = useMemo(() => onThisDay(date, details), [date, details]);
       live = false;
       outbox.dispose();
     };
@@ -280,6 +284,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         <GoalsPanel
           key={`${weekPage}:${reloads}`}
           page={weekPage}
+        earlier={earlier}
           day={day}
           dataKey={session.dataKey}
           username={session.user.username}
@@ -390,20 +395,6 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
 
 /** A preference of this device, not of the account. */
 const GOALS_PANEL = "journaler:goals-panel";
-function readFlag(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === "1";
-  } catch {
-    return false; // storage disabled
-  }
-}
-function writeFlag(key: string, value: boolean) {
-  try {
-    localStorage.setItem(key, value ? "1" : "0");
-  } catch {
-    // Storage disabled: it just isn't remembered.
-  }
-}
 
 interface EntryViewProps {
   date: string;
@@ -435,7 +426,8 @@ const PAGE_NAMES: Record<PageKind, { heading: string; previous: string; next: st
 };
 
 function EntryView(props: EntryViewProps) {
-  const { date, dataKey, username, outbox, dayDetails, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
+  earlier: EarlierDay[];
+  const { date, dataKey, username, outbox, dayDetails, earlier, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
   // What was just loaded may be newer than what the calendar knows (written on another device).
@@ -532,6 +524,7 @@ function EntryView(props: EntryViewProps) {
               initialMarkdown={load.markdown}
               imageStore={imageStore}
               spellChecker={spellChecker}
+          <OnThisDay days={earlier} onOpen={onNavigate} />
               onAddWord={onAddWord}
               onChange={change}
               onEditor={onEditor}

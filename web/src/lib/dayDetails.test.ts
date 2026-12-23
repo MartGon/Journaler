@@ -16,7 +16,7 @@ describe("day details", () => {
   });
 
   it("reads goals, without the checkbox in the title", () => {
-    expect(describeDay("- [x] Dentist\n- [ ] Poster", "2026-01-01")).toEqual({ title: "Dentist", heading: false, pictures: 0, goals: { done: 1, total: 2 } });
+    expect(describeDay("- [x] Dentist\n- [ ] Poster", "2026-01-01")).toEqual({ title: "Dentist", excerpt: "Poster", heading: false, pictures: 0, goals: { done: 1, total: 2 } });
   });
 
   it("shortens long first lines at a word", () => {
@@ -47,7 +47,7 @@ describe("day details store", () => {
     ]);
 
     changes = 0;
-    store.set("2026-01-02", "# New title\n\nMore text"); // nothing the calendar shows changed
+    store.set("2026-01-02", "# **New** title\n"); // nothing the calendar or "On this day" shows changed
     expect(changes).toBe(0);
     store.set("2026-01-02", "");
     expect(store.current.has("2026-01-02")).toBe(false);
