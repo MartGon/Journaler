@@ -97,11 +97,22 @@ export function parseRecoveryKey(text: string): Uint8Array<ArrayBuffer> | null {
 
 export const recoveryKeys = (bytes: Uint8Array<ArrayBuffer>) => splitSecret(bytes, "recovery");
 
+// --- App lock (see appLock.ts) --------------------------------------------------
+
+/** The wrapping key for a PIN. Stretched like the password: a PIN has few possibilities. */
+export async function pinWrapKey(pin: string, kdf: KdfParams): Promise<CryptoKey> {
+  return (await splitSecret(new Uint8Array(await stretchPassword(pin, kdf)), "pin")).wrapKey;
+}
+
+/** The wrapping key for the secret a passkey gives out after Face ID or a fingerprint. */
+export const passkeyWrapKey = async (secret: Uint8Array<ArrayBuffer>): Promise<CryptoKey> => (await splitSecret(secret, "passkey")).wrapKey;
+
 // --- Data key -------------------------------------------------------------------
 
 const WRAP_AAD = encoder.encode("journaler:data-key:v1");
 
-async function wrap(dataKey: CryptoKey, wrapKey: CryptoKey): Promise<string> {
+/** Encrypts an (extractable) data key under a wrapping key. */
+export async function wrapDataKey(dataKey: CryptoKey, wrapKey: CryptoKey): Promise<string> {
   const iv = random(12);
   const wrapped = await subtle.wrapKey("raw", dataKey, wrapKey, { name: "AES-GCM", iv, additionalData: WRAP_AAD });
   const out = new Uint8Array(12 + wrapped.byteLength);
@@ -150,7 +161,7 @@ export async function createAccount(username: string, password: string): Promise
   const recoveryBytes = random(RECOVERY_BYTES);
   const [pw, rec] = await Promise.all([passwordKeys(password, kdf), recoveryKeys(recoveryBytes)]);
   const extractable = await subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
-  const [wrappedKey, recoveryWrappedKey] = await Promise.all([wrap(extractable, pw.wrapKey), wrap(extractable, rec.wrapKey)]);
+  const [wrappedKey, recoveryWrappedKey] = await Promise.all([wrapDataKey(extractable, pw.wrapKey), wrapDataKey(extractable, rec.wrapKey)]);
   // Keep only a non-extractable copy in memory from here on.
   const dataKey = await unwrapDataKey(wrappedKey, pw.wrapKey);
   return {
@@ -164,7 +175,7 @@ export async function createAccount(username: string, password: string): Promise
 export async function rewrapForPassword(extractableKey: CryptoKey, password: string) {
   const kdf = newKdfParams();
   const keys = await passwordKeys(password, kdf);
-  const wrappedKey = await wrap(extractableKey, keys.wrapKey);
+  const wrappedKey = await wrapDataKey(extractableKey, keys.wrapKey);
   const dataKey = await unwrapDataKey(wrappedKey, keys.wrapKey);
   return { update: { kdf, authKey: keys.authKey, wrappedKey }, dataKey };
 }

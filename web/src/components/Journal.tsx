@@ -1,16 +1,18 @@
 import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type EntrySummary } from "../lib/api";
+import { recallLock, type AppLock } from "../lib/appLock";
 import { Archive } from "../lib/archive";
 import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
 import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
-import { ImageStore } from "../lib/images";
 import { readFlag, writeFlag } from "../lib/flags";
+import { ImageStore } from "../lib/images";
 import { dbList } from "../lib/localdb";
-import { Outbox } from "../lib/outbox";
 import { onThisDay, type EarlierDay } from "../lib/onThisDay";
+import { Outbox } from "../lib/outbox";
 import { adjacentPage, anchorDay, covers, isGoalPage, pageFor, pageKind, periodTitle, type PageKind } from "../lib/pages";
+import { useAutoLock } from "../lib/useAutoLock";
 import { useDrawerSwipe } from "../lib/useDrawerSwipe";
 import { SpellChecker } from "../lib/spell/checker";
 import { useSpellingSettings } from "../lib/spell/settings";
@@ -27,9 +29,9 @@ import { ProgressDialog } from "./ProgressDialog";
 import { ImportDialog } from "./ImportDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { Icon } from "./Icon";
+import { OnThisDay } from "./OnThisDay";
 import { Outline } from "./Outline";
 import { PrintView } from "./PrintView";
-import { OnThisDay } from "./OnThisDay";
 import { SearchDialog } from "./SearchDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { Toolbar } from "./Toolbar";
@@ -41,9 +43,13 @@ interface Props {
   onNavigate: (date: string) => void;
   onKeyChanged: (dataKey: CryptoKey) => void;
   onSignOut: () => void;
+  /** This device's app lock, if it's on. */
+  lock: AppLock | null;
+  onLockChange: (lock: AppLock | null) => void;
+  onLock: (lock: AppLock) => void;
 }
 
-export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: Props) {
+export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut, lock, onLockChange, onLock }: Props) {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
@@ -134,13 +140,13 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
 
   const dayDetails = useMemo(() => new DayDetailsStore(), [session.user.username]);
   const details = useSyncExternalStore(dayDetails.subscribe, () => dayDetails.current);
+  const earlier = useMemo(() => onThisDay(date, details), [date, details]);
   const outbox = useMemo(() => new Outbox(session.dataKey, session.user.username, onSaved, (day, markdown) => dayDetails.set(day, markdown)), [session.dataKey, session.user.username, onSaved, dayDetails]);
   const [outboxReady, setOutboxReady] = useState(false);
   useEffect(() => {
     let live = true;
     void outbox.init().then(() => live && setOutboxReady(true));
     return () => {
-  const earlier = useMemo(() => onThisDay(date, details), [date, details]);
       live = false;
       outbox.dispose();
     };
@@ -202,6 +208,17 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
   const panelOpen = goalsOpen && !isGoalPage(date) && outboxReady;
   const weekPage = pageFor("week", day);
 
+  const lockNow = async () => {
+    // Read again: it may have been changed or turned off in another tab.
+    const current = await recallLock(session.user.username);
+    if (!current) return onLockChange(null);
+    // Closing the journal would lose a picture that exists only in memory.
+    if (imageStore.hasUnstoredUploads()) return setNotice("Not locked: a picture is still uploading and can't be kept on this device meanwhile.");
+    await outbox.flushEditors().catch(() => {});
+    onLock(current);
+  };
+  useAutoLock(lock, lockNow);
+
   const signOut = async () => {
     const pages = outbox.pendingDates().length;
     const pictures = imageStore.pendingCount();
@@ -243,6 +260,11 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
             <Icon name="settings" size={16} />
             <span>{session.user.username}</span>
           </button>
+          {lock && (
+            <button type="button" className="icon-button" aria-label="Lock now" title="Lock now" onClick={() => void lockNow()}>
+              <Icon name="lock" size={16} />
+            </button>
+          )}
           <button type="button" className="icon-button" aria-label="Import from Google Docs" title="Import" onClick={() => setImportOpen(true)}>
             <Icon name="upload" size={16} />
           </button>
@@ -262,6 +284,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         username={session.user.username}
         outbox={outbox}
         dayDetails={dayDetails}
+        earlier={earlier}
         archive={archive}
         goalsOpen={goalsOpen}
         onToggleGoals={toggleGoals}
@@ -284,7 +307,6 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
         <GoalsPanel
           key={`${weekPage}:${reloads}`}
           page={weekPage}
-        earlier={earlier}
           day={day}
           dataKey={session.dataKey}
           username={session.user.username}
@@ -386,6 +408,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           onSpellingChange={spelling.update}
           dataKey={session.dataKey}
           archive={archive}
+          lock={lock}
+          onLockChange={onLockChange}
           onSignOut={() => void signOut()}
         />
       )}
@@ -402,6 +426,7 @@ interface EntryViewProps {
   username: string;
   outbox: Outbox;
   dayDetails: DayDetailsStore;
+  earlier: EarlierDay[];
   archive: Archive;
   /** Whether the week's goals show beside the day. */
   goalsOpen: boolean;
@@ -426,7 +451,6 @@ const PAGE_NAMES: Record<PageKind, { heading: string; previous: string; next: st
 };
 
 function EntryView(props: EntryViewProps) {
-  earlier: EarlierDay[];
   const { date, dataKey, username, outbox, dayDetails, earlier, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -500,6 +524,7 @@ function EntryView(props: EntryViewProps) {
               <p className="muted small">You're offline. This is the copy saved on this device; edits will sync when you reconnect.</p>
             )}
           </header>
+          <OnThisDay days={earlier} onOpen={onNavigate} />
           {highlight && highlight.length > 0 && (
             <p className="highlight-bar small">
               <Icon name="search" size={14} />
@@ -524,7 +549,6 @@ function EntryView(props: EntryViewProps) {
               initialMarkdown={load.markdown}
               imageStore={imageStore}
               spellChecker={spellChecker}
-          <OnThisDay days={earlier} onOpen={onNavigate} />
               onAddWord={onAddWord}
               onChange={change}
               onEditor={onEditor}

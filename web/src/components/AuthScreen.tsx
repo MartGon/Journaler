@@ -10,11 +10,14 @@ interface Props {
   registrationOpen: boolean;
   /** Set when the session is valid but the key isn't in memory: only the password is needed. */
   lockedUser: User | null;
+  /** Behind the app lock, which stays on: nothing to ask about staying unlocked. */
+  appLocked?: boolean;
+  onUsePin?: () => void;
   onUnlocked: (session: Unlocked) => void;
   onSignOut: () => void;
 }
 
-function Shell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
+export function Shell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <main className="auth">
       <div className="auth-card">
@@ -29,7 +32,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: ReactN
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function AuthScreen({ registrationOpen, lockedUser, onUnlocked, onSignOut }: Props) {
+export function AuthScreen({ registrationOpen, lockedUser, appLocked, onUsePin, onUnlocked, onSignOut }: Props) {
   const [mode, setMode] = useState<Mode>(registrationOpen ? "register" : "login");
   const [username, setUsername] = useState(lockedUser?.username ?? "");
   const [password, setPassword] = useState("");
@@ -88,15 +91,22 @@ export function AuthScreen({ registrationOpen, lockedUser, onUnlocked, onSignOut
             Password
             <input type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} required />
           </label>
-          {rememberBox}
+          {!appLocked && rememberBox}
           {errorLine}
           <button type="submit" className="button primary" disabled={busy}>
             <Icon name="lock" size={16} /> {busy ? "Unlocking…" : "Unlock"}
           </button>
         </form>
-        <button type="button" className="link" onClick={onSignOut}>
-          Sign out
-        </button>
+        <div className="auth-links">
+          {onUsePin && (
+            <button type="button" className="link" onClick={onUsePin}>
+              Use your PIN
+            </button>
+          )}
+          <button type="button" className="link" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
       </Shell>
     );
   }

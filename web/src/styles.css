@@ -344,6 +344,49 @@ h3 {
   user-select: all;
 }
 
+.pin-input {
+  text-align: center;
+  letter-spacing: 0.6em;
+  text-indent: 0.6em;
+}
+
+.lock-offer {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+
+.lock-offer p {
+  margin: 0;
+}
+
+.form label.lock-minutes:not(.check) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.lock-minutes select {
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* In the background with the app lock on (see useAutoLock.ts). Open dialogs aren't
+   affected by their parents' opacity. Not `visibility`, which would drop the cursor. */
+@media screen {
+  [data-covered] :is(#root, dialog),
+  [data-covered] dialog::backdrop {
+    opacity: 0;
+  }
+}
+
 /* ---------- App layout ---------- */
 .app {
   display: grid;
@@ -1203,49 +1246,6 @@ h3 {
   margin: 0;
 }
 
-/* ---------- Editor content ---------- */
-.editor .prose {
-  min-height: 50vh;
-  outline: none;
-  font-family: var(--font-text);
-  font-size: 1.125rem;
-  line-height: 1.75;
-  overflow-wrap: break-word;
-}
-
-/* `:where` keeps this reset weaker than the spacing below, which it would otherwise cancel. */
-:where(.prose p) {
-  margin: 0;
-}
-
-.prose > * + *,
-.prose blockquote > * + * {
-  margin-top: 0.9em;
-}
-
-.prose > :is(h1, h2, h3, h4) + p {
-  margin-top: 0.45em;
-}
-
-.prose h1,
-.prose h2,
-.prose h3,
-.prose h4 {
-  font-family: var(--font-text);
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  scroll-margin-top: 1.5rem;
-}
-
-.prose h1 {
-  margin-top: 1.6em;
-  font-size: 1.75em;
-  font-weight: 600;
-}
-
-.prose h2 {
-  margin-top: 1.5em;
-  font-size: 1.4em;
 /* What was written on this date in earlier years. */
 .on-this-day {
   margin: -1rem 0 1.5rem;
@@ -1332,6 +1332,49 @@ h3 {
   font-size: 0.92rem;
 }
 
+/* ---------- Editor content ---------- */
+.editor .prose {
+  min-height: 50vh;
+  outline: none;
+  font-family: var(--font-text);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+/* `:where` keeps this reset weaker than the spacing below, which it would otherwise cancel. */
+:where(.prose p) {
+  margin: 0;
+}
+
+.prose > * + *,
+.prose blockquote > * + * {
+  margin-top: 0.9em;
+}
+
+.prose > :is(h1, h2, h3, h4) + p {
+  margin-top: 0.45em;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  font-family: var(--font-text);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 1.5rem;
+}
+
+.prose h1 {
+  margin-top: 1.6em;
+  font-size: 1.75em;
+  font-weight: 600;
+}
+
+.prose h2 {
+  margin-top: 1.5em;
+  font-size: 1.4em;
   font-weight: 600;
 }
 

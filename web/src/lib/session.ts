@@ -53,15 +53,19 @@ export async function recover(username: string, recoveryKey: string, newPassword
   return finish(user, dataKey, remember);
 }
 
-export async function changePassword(current: string, next: string): Promise<CryptoKey> {
+/** The data key in a form that can be wrapped again, which takes the password. */
+export async function extractableKey(password: string, incorrect = "Incorrect password.") {
   const { kdf, wrappedKey } = await api.keys();
-  const keys = await passwordKeys(current, kdf);
-  let extractable: CryptoKey;
+  const keys = await passwordKeys(password, kdf);
   try {
-    extractable = await unwrapDataKey(wrappedKey, keys.wrapKey, true);
+    return { keys, extractable: await unwrapDataKey(wrappedKey, keys.wrapKey, true) };
   } catch {
-    throw new Error("Your current password is incorrect.");
+    throw new Error(incorrect);
   }
+}
+
+export async function changePassword(current: string, next: string): Promise<CryptoKey> {
+  const { keys, extractable } = await extractableKey(current, "Your current password is incorrect.");
   const { update, dataKey } = await rewrapForPassword(extractable, next);
   await api.changePassword(keys.authKey, update);
   return dataKey;

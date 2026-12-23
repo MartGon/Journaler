@@ -5,6 +5,8 @@ import { deleteImages, findUnusedImages, formatBytes, type UnusedImages } from "
 import { changePassword, passwordProblem } from "../lib/session";
 import { LANGUAGES } from "../lib/spell/languages";
 import type { SpellingOp, SpellingSettings } from "../lib/spell/settings";
+import type { AppLock } from "../lib/appLock";
+import { AppLockSection } from "./AppLockSection";
 import { Dialog } from "./Dialog";
 
 interface Props {
@@ -16,9 +18,11 @@ interface Props {
   onSpellingChange: (...ops: SpellingOp[]) => void;
   dataKey: CryptoKey;
   archive: Archive;
+  lock: AppLock | null;
+  onLockChange: (lock: AppLock | null) => void;
 }
 
-export function SettingsDialog({ username, onClose, onPasswordChanged, onSignOut, spelling, onSpellingChange, dataKey, archive }: Props) {
+export function SettingsDialog({ username, onClose, onPasswordChanged, onSignOut, spelling, onSpellingChange, dataKey, archive, lock, onLockChange }: Props) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -50,6 +54,7 @@ export function SettingsDialog({ username, onClose, onPasswordChanged, onSignOut
         Signed in as <strong>{username}</strong>.
       </p>
       {spelling && <SpellingSection settings={spelling} onChange={onSpellingChange} />}
+      <AppLockSection username={username} dataKey={dataKey} lock={lock} onChange={onLockChange} />
       <StorageSection dataKey={dataKey} archive={archive} />
       <form className="form settings-section" onSubmit={submit}>
         <h3>Change password</h3>

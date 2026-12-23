@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthScreen } from "./components/AuthScreen";
 import { Journal } from "./components/Journal";
+import { LockScreen } from "./components/LockScreen";
 import { useSyncExternalStore } from "react";
 import { api, isUnreachable, setSessionLostHandler, type User } from "./lib/api";
+import { recallLock, type AppLock } from "./lib/appLock";
 import { today } from "./lib/dates";
 import { recallKey, rememberedAccount } from "./lib/keystore";
 import { isPage } from "./lib/pages";
@@ -14,7 +16,9 @@ type Phase =
   | { name: "unreachable"; message: string }
   | { name: "signedOut"; registrationOpen: boolean }
   | { name: "locked"; user: User }
-  | { name: "ready"; session: Unlocked };
+  /** The app lock is on: PIN, Face ID or password. */
+  | { name: "appLocked"; user: User; lock: AppLock }
+  | { name: "ready"; session: Unlocked; lock: AppLock | null };
 
 /** The open page lives in the URL path, e.g. /2026-12-14 or /2026-W51 (a week's goals), so reloads and back/forward work. */
 function dateFromPath(): string | null {
@@ -72,14 +76,18 @@ function Screens() {
     try {
       const status = await api.status();
       if (!status.user) return setPhase({ name: "signedOut", registrationOpen: status.registrationOpen });
+      const lock = await recallLock(status.user.username);
+      if (lock) return setPhase({ name: "appLocked", user: status.user, lock });
       const dataKey = await recallKey(status.user.username);
-      setPhase(dataKey ? { name: "ready", session: { user: status.user, dataKey } } : { name: "locked", user: status.user });
+      setPhase(dataKey ? { name: "ready", session: { user: status.user, dataKey }, lock: null } : { name: "locked", user: status.user });
     } catch (error) {
       if (isUnreachable(error)) {
         // Offline: a device that stays unlocked can open the journal from its local copy.
         // The server checks the session again once the connection is back.
+        const lock = await recallLock();
+        if (lock) return setPhase({ name: "appLocked", user: { username: lock.username }, lock });
         const account = await rememberedAccount();
-        if (account) return setPhase({ name: "ready", session: { user: { username: account.username }, dataKey: account.key } });
+        if (account) return setPhase({ name: "ready", session: { user: { username: account.username }, dataKey: account.key }, lock: null });
         return setPhase({
           name: "unreachable",
           message: "You're offline. The journal opens without a connection only on devices where you chose to stay unlocked.",
@@ -99,6 +107,11 @@ function Screens() {
     setPhase({ name: "starting" });
     void start();
   }, [start]);
+
+  /** The lock stays on after signing in with the password, so look it up each time. */
+  const open = useCallback(async (session: Unlocked) => {
+    setPhase({ name: "ready", session, lock: await recallLock(session.user.username) });
+  }, []);
 
   switch (phase.name) {
     case "starting":
@@ -122,17 +135,22 @@ function Screens() {
           key={phase.name}
           registrationOpen={phase.name === "signedOut" && phase.registrationOpen}
           lockedUser={phase.name === "locked" ? phase.user : null}
-          onUnlocked={(session) => setPhase({ name: "ready", session })}
+          onUnlocked={open}
           onSignOut={signOut}
         />
       );
+    case "appLocked":
+      return <LockScreen user={phase.user} lock={phase.lock} onUnlocked={open} onSignOut={signOut} />;
     case "ready":
       return (
         <Journal
           session={phase.session}
           date={date}
           onNavigate={navigate}
-          onKeyChanged={(dataKey) => setPhase({ name: "ready", session: { ...phase.session, dataKey } })}
+          onKeyChanged={(dataKey) => setPhase({ ...phase, session: { ...phase.session, dataKey } })}
+          lock={phase.lock}
+          onLockChange={(lock) => setPhase((now) => (now.name === "ready" ? { ...now, lock } : now))}
+          onLock={(lock) => setPhase({ name: "appLocked", user: phase.session.user, lock })}
           onSignOut={signOut}
         />
       );

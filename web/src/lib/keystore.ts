@@ -1,3 +1,4 @@
+import { recallLock, resetPinFailures } from "./appLock";
 import { dbDelete, dbGet, dbPut } from "./localdb";
 
 /*
@@ -14,8 +15,11 @@ interface Stored {
   key: CryptoKey;
 }
 
+/** With the app lock on, the key is already on the device, wrapped: it's never stored openly. */
 export async function rememberKey(username: string, key: CryptoKey): Promise<void> {
   try {
+    if (await recallLock(username)) return resetPinFailures();
+    await dbDelete("keys", "lock");
     await dbPut("keys", "dataKey", { username: username.toLowerCase(), displayName: username, key } satisfies Stored);
   } catch {
     // Storage disabled: the key simply stays in memory.
@@ -43,6 +47,7 @@ export async function rememberedAccount(): Promise<{ username: string; key: Cryp
 
 export async function forgetKey(): Promise<void> {
   try {
+    await dbDelete("keys", "lock");
     await dbDelete("keys", "dataKey");
   } catch {
     // Nothing stored.
