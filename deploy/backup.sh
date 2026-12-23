@@ -7,13 +7,14 @@
 # Keeps the 14 newest copies and the last one of each of the 12 newest months. Copies are
 # counted, not aged, so if backups stop nothing more is deleted. Unchanged images are hard
 # links to the previous copy and take no extra space. Everything in them is encrypted.
-set -euo pipefail
+# Both leave a note of when they last worked, and the app warns when that is too long ago.
+set -Eeuo pipefail
 umask 077
 export LC_ALL=C
 CONTAINER=${CONTAINER:-journaler-journaler-1}
 
 log() { echo "$(date '+%F %T') $*"; }
-trap 'log "FAILED (line $LINENO)"' ERR
+trap 'log "FAILED (line $LINENO)" >&2' ERR
 
 copies() { find "$1" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}' -printf '%f\n' | sort -r; }
 
@@ -32,6 +33,8 @@ make() {
   mkdir -p "$dest"
   exec 9>"$dest/.lock"
   flock -n 9 || { log "another backup is running"; exit 1; }
+  # Tell the app when another machine last fetched the copies (see pull).
+  if [ -f "$dest/.pulled" ]; then cp "$dest/.pulled" "$data/.backup-pulled"; fi
   # The app's own tool gives a consistent copy while it's running.
   staging=.backup-staging
   rm -rf "${data:?}/$staging" "$dest/.partial"
@@ -47,6 +50,8 @@ make() {
   rsync -r --checksum ${previous:+--link-dest="$(realpath "$dest/$previous")"} "$data/$staging/" "$dest/.partial/"
   rm -rf "${data:?}/$staging" "${dest:?}/$today"
   mv "$dest/.partial" "$dest/$today"
+  # The app warns when this gets old.
+  date +%s >"$data/.backup-made"
   log "made $today ($(du -sh "$dest/$today" | cut -f1), $(copies "$dest" | wc -l) copies)"
   prune "$dest"
 }
@@ -56,6 +61,9 @@ pull() {
   mkdir -p "$dest"
   # Never deletes here because of something missing there.
   rsync -aH --exclude '/.*' -e 'ssh -o BatchMode=yes -o ConnectTimeout=10' "$from/" "$dest/"
+  if [[ $from == *:* ]]; then
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "${from%%:*}" "date +%s >$(printf %q "${from#*:}")/.pulled" || log "couldn't note this on the server"
+  fi
   log "pulled; newest is $(copies "$dest" | head -n 1), $(copies "$dest" | wc -l) copies"
   prune "$dest"
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type StoredImage } from "../lib/api";
+import { api, type BackupStatus, type StoredImage } from "../lib/api";
 import type { Archive } from "../lib/archive";
+import { relativeTime } from "../lib/dates";
 import { deleteImages, findUnusedImages, formatBytes, type UnusedImages } from "../lib/imageCleanup";
 import { changePassword, passwordProblem } from "../lib/session";
 import { LANGUAGES } from "../lib/spell/languages";
@@ -147,6 +148,8 @@ type StorageState =
 /** Storage use, and removing images no entry or past version uses. */
 function StorageSection({ dataKey, archive }: { dataKey: CryptoKey; archive: Archive }) {
   const [images, setImages] = useState<StoredImage[] | null>(null);
+  const [backups, setBackups] = useState<BackupStatus | null>(null);
+  useEffect(() => void api.backupStatus().then(setBackups, () => {}), []);
   const [state, setState] = useState<StorageState>({ name: "idle" });
   const [error, setError] = useState<string | null>(null);
 
@@ -190,6 +193,12 @@ function StorageSection({ dataKey, archive }: { dataKey: CryptoKey; archive: Arc
           ? "Images: unknown while offline."
           : `${images.length} ${images.length === 1 ? "image" : "images"} · ${formatBytes(total)} (encrypted, on the server)`}
       </p>
+      {backups?.madeAt && (
+        <p className="small muted">
+          Last backup: {relativeTime(backups.madeAt)}
+          {backups.pulledAt && ` · copied to another computer: ${relativeTime(backups.pulledAt)}`}
+        </p>
+      )}
       {state.name === "idle" && (
         <div>
           <button type="button" className="button small" disabled={images === null || images.length === 0} onClick={() => void scan()}>

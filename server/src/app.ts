@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { authRoutes } from "./auth.ts";
+import { backupStatus } from "./backupStatus.ts";
 import { entryRoutes } from "./entries.ts";
 import { MAX_IMAGE_BYTES, imageRoutes } from "./images.ts";
 import { userDataRoutes } from "./userData.ts";
@@ -82,6 +83,7 @@ export function createApp(deps: AppDeps) {
   api.route("/images", imageRoutes(deps));
   api.use("/data/*", auth.requireUser);
   api.route("/data", userDataRoutes(deps));
+  api.get("/backup-status", auth.requireUser, (c) => c.json(backupStatus(deps.config.dataDir)));
   api.all("*", (c) => c.json({ error: "Not found." }, 404));
   app.route("/api", api);
 

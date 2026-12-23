@@ -361,3 +361,15 @@ describe("operations", () => {
     db.close();
   });
 });
+
+describe("backup status", () => {
+  it("reports when backups last worked, to the signed-in user only", async () => {
+    const t = setup();
+    assert.equal((await t.call("GET", "/backup-status")).status, 401);
+    await t.call("POST", "/auth/register", account());
+    assert.deepEqual((await t.call("GET", "/backup-status")).json, { madeAt: null, pulledAt: null });
+    writeFileSync(path.join(t.dataDir, ".backup-made"), "1798000000\n");
+    writeFileSync(path.join(t.dataDir, ".backup-pulled"), "not a time");
+    assert.deepEqual((await t.call("GET", "/backup-status")).json, { madeAt: 1798000000000, pulledAt: null });
+  });
+});

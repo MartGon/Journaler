@@ -1246,6 +1246,26 @@ h3 {
   margin: 0;
 }
 
+.backup-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  margin: 0 0 1.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+}
+
+.backup-warning svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.backup-warning span {
+  flex: 1 1 12rem;
+}
+
 /* What was written on this date in earlier years. */
 .on-this-day {
   margin: -1rem 0 1.5rem;

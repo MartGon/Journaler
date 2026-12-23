@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { api, type EntrySummary } from "../lib/api";
 import { recallLock, type AppLock } from "../lib/appLock";
 import { Archive } from "../lib/archive";
+import { useBackupWarning } from "../lib/backups";
 import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
 import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
@@ -219,6 +220,8 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut, lo
   };
   useAutoLock(lock, lockNow);
 
+  const backups = useBackupWarning();
+
   const signOut = async () => {
     const pages = outbox.pendingDates().length;
     const pictures = imageStore.pendingCount();
@@ -285,6 +288,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut, lo
         outbox={outbox}
         dayDetails={dayDetails}
         earlier={earlier}
+        backups={backups}
         archive={archive}
         goalsOpen={goalsOpen}
         onToggleGoals={toggleGoals}
@@ -427,6 +431,7 @@ interface EntryViewProps {
   outbox: Outbox;
   dayDetails: DayDetailsStore;
   earlier: EarlierDay[];
+  backups: ReturnType<typeof useBackupWarning>;
   archive: Archive;
   /** Whether the week's goals show beside the day. */
   goalsOpen: boolean;
@@ -451,7 +456,7 @@ const PAGE_NAMES: Record<PageKind, { heading: string; previous: string; next: st
 };
 
 function EntryView(props: EntryViewProps) {
-  const { date, dataKey, username, outbox, dayDetails, earlier, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
+  const { date, dataKey, username, outbox, dayDetails, earlier, backups, archive, goalsOpen, onToggleGoals, imageStore, spellChecker, onAddWord, editor, onEditor, onError, onMenu, onNavigate, highlight, onClearHighlight } = props;
   const { load, saveState, saveError, conflict, change, resolveConflict, restore, retry } = useEntry(date, dataKey, username, outbox);
   const [historyOpen, setHistoryOpen] = useState(false);
   // What was just loaded may be newer than what the calendar knows (written on another device).
@@ -516,6 +521,15 @@ function EntryView(props: EntryViewProps) {
 
       <div className="scroller">
         <article className="page">
+          {backups.warning && (
+            <p className="backup-warning small" role="alert">
+              <Icon name="alert" size={16} />
+              <span>{backups.warning}</span>
+              <button type="button" className="link small" onClick={backups.hide}>
+                Hide for today
+              </button>
+            </p>
+          )}
           <header className="page-head">
             <p className="page-weekday">{kicker}</p>
             <h1 className="page-date">{title}</h1>

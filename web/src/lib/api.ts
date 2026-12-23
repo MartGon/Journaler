@@ -43,6 +43,12 @@ export interface User {
   username: string;
 }
 
+/** When backups were last made, and fetched by another machine (ms); null if never. */
+export interface BackupStatus {
+  madeAt: number | null;
+  pulledAt: number | null;
+}
+
 export interface EntrySummary {
   date: string;
   version: number;
@@ -96,6 +102,7 @@ export const api = {
   },
   fetchImage: async (id: string) => new Uint8Array(await (await send("GET", `/images/${id}`)).arrayBuffer()),
 
+  backupStatus: () => request<BackupStatus>("GET", "/backup-status"),
   listImages: () => request<{ images: StoredImage[] }>("GET", "/images").then((r) => r.images),
   deleteImages: (ids: string[]) => request<{ deleted: number; bytes: number; tooRecent: number }>("POST", "/images/delete", { ids }),
   allRevisions: () => request<{ revisions: { id: number; date: string; updatedAt: number }[] }>("GET", "/entries/revisions").then((r) => r.revisions),

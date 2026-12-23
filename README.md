@@ -113,6 +113,8 @@ It copies the database with SQLite's online backup and the `images/` folder. Cop
 backup.sh pull user@server:journaler/backups ~/Backups/journaler                                                                   # elsewhere
 ```
 
+The script notes when each of these last worked, and the app shows a warning when the last good copy is over 3 days old, or the other machine hasn't fetched any for 7 (it learns that at the next nightly copy). *Settings → Storage* shows both times.
+
 **Updates.** Rebuild and restart the container (`docker compose up -d --build`). Open tabs and installed apps download the new version in the background and offer a "Reload" button.
 
 ## Roadmap
