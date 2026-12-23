@@ -8,6 +8,7 @@ import type { ImageStore } from "../lib/images";
 import type { SpellChecker } from "../lib/spell/checker";
 import { applyLink, linkAt, linkTarget, onLinkFormRequest, openableHref, removeLink, type LinkRange } from "../lib/links";
 import { JournalImage, imageFiles, insertImages } from "./JournalImage";
+import { Folding } from "./Folding";
 import { LinkDialog, LinkMenu, type LinkMenuTarget } from "./LinkMenu";
 import { RepeatCounter, type RepeatOptions } from "./RepeatCounter";
 import { SearchHighlight } from "./SearchHighlight";
@@ -37,7 +38,7 @@ export function readHeadings(editor: Editor): Heading[] {
 }
 
 /** Everything an entry document can contain. Shared with tests, so Markdown round-trips are checked against the real schema. */
-export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null, placeholder = "Start writing…", repeats: RepeatOptions | null = null) {
+export function journalExtensions(imageStore: ImageStore | null, spellChecker: SpellChecker | null = null, placeholder = "Start writing…", repeats: RepeatOptions | null = null, page: string | null = null) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4] },
@@ -53,10 +54,13 @@ export function journalExtensions(imageStore: ImageStore | null, spellChecker: S
     SpellCheck.configure({ checker: spellChecker }),
     SearchHighlight,
     RepeatCounter.configure({ repeats }),
+    Folding.configure({ page }),
   ];
 }
 
 interface Props {
+  /** The page being written, for remembering what is collapsed on it. Read once. */
+  page: string;
   initialMarkdown: string;
   imageStore: ImageStore;
   spellChecker: SpellChecker;
@@ -78,7 +82,7 @@ const touchScreen = () => window.matchMedia("(pointer: coarse)").matches;
 const clickedLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLAnchorElement>(".prose a") : null);
 
 /** The writing surface. Content is Markdown in and out; the user edits rich text. */
-export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight, placeholder, repeats, label = "Journal entry" }: Props) {
+export function EntryEditor({ page, initialMarkdown, imageStore, spellChecker, onAddWord, onChange, onEditor, onError, highlight, placeholder, repeats, label = "Journal entry" }: Props) {
   // Paste/drop handlers are fixed when the editor is created; route them through a ref.
   const addFiles = useRef<(files: File[], pos?: number) => void>(() => {});
   const [menu, setMenu] = useState<SpellMenuTarget | null>(null);
@@ -88,7 +92,7 @@ export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWo
   const [linkForm, setLinkForm] = useState<LinkRange | null>(null);
 
   const editor = useEditor({
-    extensions: journalExtensions(imageStore, spellChecker, placeholder, repeats),
+    extensions: journalExtensions(imageStore, spellChecker, placeholder, repeats, page),
     content: initialMarkdown,
     contentType: "markdown",
     editorProps: {
@@ -168,6 +172,7 @@ export function EntryEditor({ initialMarkdown, imageStore, spellChecker, onAddWo
     if (!editor) return;
     editor.commands.setSearchTerms(terms ? terms.split("\n") : []);
     if (!terms) return;
+    editor.commands.expandAll(); // a match may be in something collapsed
     // Bring the first match into view once the highlights are drawn.
     const id = requestAnimationFrame(() => editor.view.dom.querySelector(".search-hit")?.scrollIntoView({ block: "center" }));
     return () => cancelAnimationFrame(id);

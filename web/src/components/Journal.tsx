@@ -8,6 +8,7 @@ import { DayDetailsStore } from "../lib/dayDetails";
 import type { ExportEntry } from "../lib/exporter";
 import { fromIsoDate, longDate, relativeTime, today } from "../lib/dates";
 import { readFlag, writeFlag } from "../lib/flags";
+import { clearFolds } from "../lib/folds";
 import { ImageStore } from "../lib/images";
 import { dbList } from "../lib/localdb";
 import { onThisDay, type EarlierDay } from "../lib/onThisDay";
@@ -227,6 +228,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut, lo
     const pictures = imageStore.pendingCount();
     const unsent = [pages && `changes on ${pages} ${pages === 1 ? "page" : "pages"}`, pictures && `${pictures} ${pictures === 1 ? "picture" : "pictures"}`].filter(Boolean).join(" and ");
     if (unsent && !window.confirm(`Not on the server yet: ${unsent}. Signing out now discards them. Sign out anyway?`)) return;
+    clearFolds();
     await Promise.all([outbox.clearLocal(), imageStore.clearLocal()]);
     onSignOut();
   };
@@ -560,6 +562,7 @@ function EntryView(props: EntryViewProps) {
           {load.status === "ready" && (
             <EntryEditor
               key={load.generation}
+              page={date}
               initialMarkdown={load.markdown}
               imageStore={imageStore}
               spellChecker={spellChecker}

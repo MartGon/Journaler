@@ -66,6 +66,7 @@ export function GoalsPanel(props: Props) {
             <CarryOver page={page} editor={editor} archive={archive} />
             <EntryEditor
               key={load.generation}
+              page={page}
               initialMarkdown={load.markdown}
               imageStore={imageStore}
               spellChecker={spellChecker}

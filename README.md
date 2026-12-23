@@ -19,6 +19,8 @@ What the server can see: your username, which dates have entries, when they were
 
 **Links.** The toolbar's link button turns the selected words into a link, or adds a new one. Pasting an address onto selected words, typing `[words](address)`, and typing or pasting a bare address work too. Clicking a link offers to open, edit or remove it; Ctrl/Cmd+click opens it straight away.
 
+**Collapsing.** The arrow at the right of a heading hides everything under it, and the one beside a list item hides the lists inside it. Alt+click, or holding the arrow on a touch screen, does the same for every heading of that level, or every item at that depth of the list. Ctrl/Cmd+Alt+. works from the keyboard. It's only a view: the text isn't changed, and each device remembers its own (by position, without storing any text). Search results, the outline and typing open what they need.
+
 **Spelling.** Hunspell (compiled to WebAssembly) runs in a Web Worker with English (US and UK), French and Spanish dictionaries loaded together: a word is accepted if any selected language knows it, so mixed-language entries check cleanly. Suggestions put accent fixes first ("manana" → "mañana", "ecole" → "école"), then every language's suggestions ranked together. Right-click an underlined word (or tap it on a phone) to fix it, add it to your personal dictionary, or ignore it. The language choice and personal dictionary are stored encrypted and sync across devices; Settings has the switches. With spell checking off, the browser's own checker is used instead.
 
 The union has one blind spot: a typo that happens to be a real word in another selected language isn't flagged (English dictionaries accept "manana", for example). Unticking languages you don't write in reduces this.
