@@ -27,7 +27,13 @@ function serviceWorker(): Plugin {
         .sort();
       const publicFiles = ["/index.html", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png", "/manifest.webmanifest"];
       const precache = [...files, ...publicFiles];
-      const build = createHash("sha256").update(precache.join("\n")).digest("hex").slice(0, 12);
+      // Public files keep their name when they change (a new icon, say), so their contents count too.
+      const hash = createHash("sha256").update(precache.join("\n"));
+      for (const file of publicFiles) {
+        const folder = file === "/index.html" ? "." : "public";
+        hash.update(readFileSync(path.join(import.meta.dirname, folder, file)));
+      }
+      const build = hash.digest("hex").slice(0, 12);
       const source = readFileSync(path.resolve(import.meta.dirname, "sw/service-worker.js"), "utf8")
         .replace('"__BUILD__"', JSON.stringify(build))
         .replace("self.__PRECACHE__", JSON.stringify(precache));

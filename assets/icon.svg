@@ -1,4 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0891b2"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">J</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b4a60"/>
+      <stop offset="1" stop-color="#1590ab"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <g transform="translate(0 14)">
+  <!-- A new day… -->
+  <g stroke="#ffc65c" stroke-width="18" stroke-linecap="round">
+    <path d="M256 104V76M176 126L161 102M336 126L351 102M118 184L94 169M394 184L418 169"/>
+  </g>
+  <circle cx="256" cy="222" r="84" fill="#ffc65c"/>
+  <!-- …rising from an open journal -->
+  <path d="M256 412C216 382 146 376 88 392V250H120L256 300L392 250H424V392C366 376 296 382 256 412Z" fill="#08384a"/>
+  <path d="M256 266C218 234 156 226 104 240V376C156 362 218 368 256 396Z" fill="#fffaf0"/>
+  <path d="M256 266C294 234 356 226 408 240V376C356 362 294 368 256 396Z" fill="#f1e6d2"/>
+  <g fill="none" stroke="#1590ab" stroke-width="12" stroke-linecap="round" opacity=".55">
+    <path d="M134 276C166 272 198 277 226 292M134 312C166 308 198 313 226 328M286 292C314 277 346 272 378 276M286 328C304 318 322 313 342 311"/>
+  </g>
+  </g>
 </svg>
