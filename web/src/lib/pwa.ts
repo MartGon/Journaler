@@ -27,7 +27,9 @@ export function registerServiceWorker() {
     // Only an update (not the first install) needs a reload.
     const watch = (worker: ServiceWorker | null) => {
       worker?.addEventListener("statechange", () => {
-        if (worker.state === "installed" && navigator.serviceWorker.controller) setWaiting(worker);
+        // On a first install Safari can report this late, when the page is already controlled by this same version.
+        const replaces = registration.active !== null && registration.active !== worker;
+        if (worker.state === "installed" && replaces && navigator.serviceWorker.controller) setWaiting(worker);
       });
     };
     if (registration.waiting && navigator.serviceWorker.controller) setWaiting(registration.waiting);
