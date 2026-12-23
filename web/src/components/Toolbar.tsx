@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import { useRef, type ReactNode } from "react";
 import type { ImageStore } from "../lib/images";
+import { canLink, requestLinkForm } from "../lib/links";
 import { useEditorValue } from "../lib/useEditorValue";
 import { Icon, type IconName } from "./Icon";
 import { imageFiles, insertImages } from "./JournalImage";
@@ -49,6 +50,8 @@ export function Toolbar({ editor, imageStore, onError }: ToolbarProps) {
     h3: editor.isActive("heading", { level: 3 }),
     bold: editor.isActive("bold"),
     italic: editor.isActive("italic"),
+    link: editor.isActive("link"),
+    canLink: canLink(editor),
     bullet: editor.isActive("bulletList"),
     ordered: editor.isActive("orderedList"),
     tasks: editor.isActive("taskList"),
@@ -76,6 +79,9 @@ export function Toolbar({ editor, imageStore, onError }: ToolbarProps) {
       </ToolButton>
       <ToolButton label="Italic" shortcut={`${mod}I`} active={state.italic} onClick={() => chain().toggleItalic().run()}>
         <Icon name="italic" />
+      </ToolButton>
+      <ToolButton label="Link" active={state.link} disabled={!state.canLink} onClick={() => requestLinkForm(editor)}>
+        <Icon name="link" />
       </ToolButton>
       <span className="tool-sep" />
       <ToolButton label="Bulleted list" shortcut={`${mod}Shift+8`} active={state.bullet} onClick={() => chain().toggleBulletList().run()}>

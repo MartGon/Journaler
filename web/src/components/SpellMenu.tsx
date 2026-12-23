@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { SpellChecker } from "../lib/spell/checker";
+import { useFloatingMenu } from "../lib/useFloatingMenu";
 import type { Misspelling } from "./SpellCheck";
 
 export interface SpellMenuTarget extends Misspelling {
@@ -19,8 +20,7 @@ interface Props {
 /** Suggestions for a misspelled word, opened by right-click (or tap on touch screens). */
 export function SpellMenu({ editor, checker, target, onAddWord, onClose }: Props) {
   const [suggestions, setSuggestions] = useState<string[] | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ left: target.x, top: target.y });
+  const { ref, position } = useFloatingMenu(target, onClose, { content: suggestions });
 
   useEffect(() => {
     let live = true;
@@ -33,38 +33,9 @@ export function SpellMenu({ editor, checker, target, onAddWord, onClose }: Props
     };
   }, [checker, target.word]);
 
-  // Keep the menu inside the window.
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (!menu) return;
-    const { width, height } = menu.getBoundingClientRect();
-    setPosition({
-      left: Math.max(8, Math.min(target.x, window.innerWidth - width - 8)),
-      top: target.y + height + 8 > window.innerHeight ? Math.max(8, target.y - height - 4) : target.y + 4,
-    });
-  }, [target, suggestions]);
-
-  useEffect(() => {
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      if (event.type === "pointerdown" && ref.current?.contains(event.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener("pointerdown", close, true);
-    window.addEventListener("keydown", close, true);
-    window.addEventListener("resize", onClose);
-    window.addEventListener("scroll", onClose, true);
-    return () => {
-      window.removeEventListener("pointerdown", close, true);
-      window.removeEventListener("keydown", close, true);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("scroll", onClose, true);
-    };
-  }, [onClose]);
-
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-  }, [suggestions]);
+  }, [ref, suggestions]);
 
   const replace = (text: string) => {
     // Only replace if the word is still where it was.
