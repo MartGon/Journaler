@@ -127,4 +127,29 @@ describe("outbox", () => {
     expect(saved.at(-1)).toEqual({ date: "2026-03-06", version: null });
     outbox.dispose();
   });
+
+  it("doesn't ask when the server already has the same text (its answer got lost)", async () => {
+    const date = "2026-03-07";
+    let outbox = await newOutbox();
+    server.state.offline = true;
+    await outbox.write(date, "just before closing");
+    await until(() => outbox.status(date).state === "offline");
+    outbox.dispose();
+    server.state.offline = false;
+    await api.saveEntry(date, 0, await encryptEntry(dataKey, date, { markdown: "just before closing" }));
+
+    outbox = await newOutbox();
+    await until(() => outbox.status(date).state === "saved" && !outbox.hasDraft(date));
+    // The next edit builds on the server's version.
+    await outbox.write(date, "just before closing, and after");
+    await until(() => outbox.status(date).state === "saved" && !outbox.hasDraft(date));
+    expect(await serverText(date)).toBe("just before closing, and after");
+
+    // The same for a deletion.
+    await api.deleteEntry(date, 2);
+    await outbox.write(date, "");
+    await until(() => outbox.status(date).state === "saved" && !outbox.hasDraft(date));
+    expect(await serverText(date)).toBeNull();
+    outbox.dispose();
+  });
 });

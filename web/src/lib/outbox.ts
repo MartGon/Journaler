@@ -213,41 +213,40 @@ export class Outbox {
     this.setStatus(date, { state: "saving" });
     try {
       let summary: EntrySummary | null = null;
-      let version = 0;
       if (draft.empty) {
         await api.deleteEntry(date, draft.baseVersion);
       } else {
         const result = await api.saveEntry(date, draft.baseVersion, draft.ciphertext);
-        version = result.version;
+        const { version } = result;
         summary = { date, version, updatedAt: result.updatedAt };
         await dbPut("cache", this.key(date), { date, version, ciphertext: draft.ciphertext, updatedAt: result.updatedAt }).catch(() => {});
       }
       if (draft.empty) await dbDelete("cache", this.key(date)).catch(() => {});
-      // Synchronous from here on, so no write can slip in with a stale base version.
-      this.versions.set(date, version);
-      this.attempts.delete(date);
-      this.inflight.delete(date);
-      const latest = this.drafts.get(date);
-      if (latest && latest.seq === draft.seq) {
-        this.drafts.delete(date);
-        void dbDelete("drafts", this.key(date)).catch(() => {});
-        this.setStatus(date, SAVED);
-      } else if (latest) {
-        // Edited again while sending: the newer draft now builds on what we just saved.
-        latest.baseVersion = version;
-        void dbPut("drafts", this.key(date), latest).catch(() => {});
-        void this.push(date);
-      }
-      this.onSaved(date, summary);
+      this.accepted(date, draft, summary);
     } catch (error) {
-      this.inflight.delete(date);
       const current = conflictCurrent(error);
       if (current !== undefined) {
+        const read = async (ciphertext: string) => (await decryptEntry(this.dataKey, date, ciphertext)).markdown;
+        const [theirs, sent] = await Promise.all([
+          current && read(current.ciphertext).then((markdown) => ({ markdown, version: current.version, updatedAt: current.updatedAt })),
+          draft.empty ? null : read(draft.ciphertext),
+        ]).catch((failure: unknown) => {
+          this.inflight.delete(date);
+          throw failure;
+        });
+        // The same text is no conflict: most likely this very draft, saved just before the app closed or
+        // the connection dropped, so that the answer never arrived.
+        if (sent === (theirs?.markdown ?? null)) {
+          if (current) await cacheEntry(this.prefix.slice(0, -1), { date, version: current.version, ciphertext: current.ciphertext, updatedAt: current.updatedAt });
+          else await dbDelete("cache", this.key(date)).catch(() => {});
+          return this.accepted(date, draft, current ? { date, version: current.version, updatedAt: current.updatedAt } : null);
+        }
+        this.inflight.delete(date);
         const mine = await this.draftMarkdown(date).catch(() => "");
-        const theirs = current ? { markdown: (await decryptEntry(this.dataKey, date, current.ciphertext)).markdown, version: current.version, updatedAt: current.updatedAt } : null;
         this.setStatus(date, { state: "conflict", conflict: { mine: mine ?? "", theirs } });
         return;
       }
+      this.inflight.delete(date);
       const offline = isUnreachable(error);
       this.setStatus(date, { state: offline ? "offline" : "error", error: error instanceof Error ? error.message : String(error) });
       // Signed out: the session handler takes over; drafts wait for the next sign-in.
@@ -256,6 +255,26 @@ export class Outbox {
       this.attempts.set(date, attempt + 1);
       this.timers.set(date, setTimeout(() => void this.push(date), RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]));
     }
+  }
+
+  /** The server has this draft. Synchronous, so no write can slip in with a stale base version. */
+  private accepted(date: string, draft: Draft, summary: EntrySummary | null) {
+    const version = summary?.version ?? 0;
+    this.versions.set(date, version);
+    this.attempts.delete(date);
+    this.inflight.delete(date);
+    const latest = this.drafts.get(date);
+    if (latest && latest.seq === draft.seq) {
+      this.drafts.delete(date);
+      void dbDelete("drafts", this.key(date)).catch(() => {});
+      this.setStatus(date, SAVED);
+    } else if (latest) {
+      // Edited again while sending: the newer draft now builds on what we just saved.
+      latest.baseVersion = version;
+      void dbPut("drafts", this.key(date), latest).catch(() => {});
+      void this.push(date);
+    }
+    this.onSaved(date, summary);
   }
 
   private key(date: string) {
