@@ -212,6 +212,10 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
     setDrawerOpen(false);
   };
 
+  // On phones the menu stays open, so the goals below the calendar can be seen following the
+  // day and opened from there. Tapping the same day again closes it.
+  const pickDay = (target: string) => (target === date ? setDrawerOpen(false) : onNavigate(target));
+
   return (
     <div ref={appRef} className="app" data-drawer={drawerOpen || undefined} data-goals={panelOpen || undefined}>
       <aside ref={sidebarRef} className="sidebar" aria-label="Journal navigation">
@@ -227,7 +231,7 @@ export function Journal({ session, date, onNavigate, onKeyChanged, onSignOut }: 
           <span>Search</span>
           <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
         </button>
-        <Calendar day={day} page={date} written={written} details={details} onSelect={go} onViewYear={loadYear} />
+        <Calendar day={day} page={date} written={written} details={details} onSelect={pickDay} onViewYear={loadYear} />
         <GoalsNav page={date} day={day} details={details} onOpen={go} onProgress={() => setProgressOpen(true)} />
         <Outline editor={editor} onNavigate={() => setDrawerOpen(false)} />
         <div className="sidebar-foot">
